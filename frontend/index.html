@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FitPlan - Gym Workout Planner</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>🏋️ FitPlan</h1>
+    <p>Build your gym workout and see total calories &amp; duration</p>
+  </header>
+
+  <main>
+    <aside>
+      <!-- Form 1: create a workout -->
+      <form id="workout-form">
+        <h2>1. Create a workout</h2>
+        <label>Workout name <input name="name" required placeholder="e.g. Leg Day"></label>
+        <label>Your body weight (kg) <input name="weight" type="number" min="20" max="300" step="0.1" value="70" required></label>
+        <button type="submit">Create workout</button>
+      </form>
+
+      <!-- Form 2: add an exercise to a workout -->
+      <form id="exercise-form">
+        <h2>2. Add an exercise</h2>
+        <label>Workout <select name="workoutId" id="workout-select" required></select></label>
+        <label>Type
+          <select name="type" id="type">
+            <option value="cardio">Cardio (timed)</option>
+            <option value="hiit">HIIT (timed)</option>
+            <option value="strength">Strength (sets &amp; reps)</option>
+            <option value="yoga">Yoga (timed)</option>
+          </select>
+        </label>
+        <label>Exercise name <input name="name" required placeholder="e.g. Cycling"></label>
+
+        <label data-for="cardio strength">Intensity
+          <select name="intensity">
+            <option value="low">Low</option>
+            <option value="medium" selected>Medium</option>
+            <option value="high">High</option>
+          </select>
+        </label>
+        <label data-for="cardio hiit yoga">Minutes <input name="minutes" type="number" min="1" max="180" value="20"></label>
+        <label data-for="hiit">Rounds <input name="rounds" type="number" min="1" value="5"></label>
+        <div class="row" data-for="strength">
+          <label>Sets <input name="sets" type="number" min="1" value="3"></label>
+          <label>Reps <input name="reps" type="number" min="1" value="12"></label>
+        </div>
+        <label data-for="strength">Weight lifted (kg, 0 = bodyweight) <input name="weightLifted" type="number" min="0" step="0.5" value="20"></label>
+        <label data-for="yoga">Style
+          <select name="style">
+            <option>Hatha</option>
+            <option>Vinyasa</option>
+            <option>Power</option>
+          </select>
+        </label>
+
+        <button type="submit">Add exercise</button>
+      </form>
+      <p id="msg"></p>
+    </aside>
+
+    <section id="workouts"></section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
