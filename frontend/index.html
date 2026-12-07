@@ -17,14 +17,15 @@
       <!-- Form 1: create a workout -->
       <form id="workout-form">
         <h2>1. Create a workout</h2>
-        <label>Workout name <input name="name" required placeholder="e.g. Leg Day"></label>
+        <label>Workout name <input name="name" required maxlength="60" placeholder="e.g. Leg Day"></label>
         <label>Your body weight (kg) <input name="weight" type="number" min="20" max="300" step="0.1" value="70" required></label>
         <button type="submit">Create workout</button>
       </form>
 
       <!-- Form 2: add an exercise to a workout -->
       <form id="exercise-form">
-        <h2>2. Add an exercise</h2>
+        <h2 id="exercise-title">2. Add an exercise</h2>
+        <input type="hidden" name="exerciseId" disabled>
         <label>Workout <select name="workoutId" id="workout-select" required></select></label>
         <label>Type
           <select name="type" id="type">
@@ -34,7 +35,7 @@
             <option value="yoga">Yoga (timed)</option>
           </select>
         </label>
-        <label>Exercise name <input name="name" required placeholder="e.g. Cycling"></label>
+        <label>Exercise name <input name="name" required maxlength="60" placeholder="e.g. Cycling"></label>
 
         <label data-for="cardio strength">Intensity
           <select name="intensity">
@@ -44,12 +45,12 @@
           </select>
         </label>
         <label data-for="cardio hiit yoga">Minutes <input name="minutes" type="number" min="1" max="180" value="20"></label>
-        <label data-for="hiit">Rounds <input name="rounds" type="number" min="1" value="5"></label>
+        <label data-for="hiit">Rounds <input name="rounds" type="number" min="1" max="50" value="5"></label>
         <div class="row" data-for="strength">
-          <label>Sets <input name="sets" type="number" min="1" value="3"></label>
-          <label>Reps <input name="reps" type="number" min="1" value="12"></label>
+          <label>Sets <input name="sets" type="number" min="1" max="20" value="3"></label>
+          <label>Reps <input name="reps" type="number" min="1" max="100" value="12"></label>
         </div>
-        <label data-for="strength">Weight lifted (kg, 0 = bodyweight) <input name="weightLifted" type="number" min="0" step="0.5" value="20"></label>
+        <label data-for="strength">Weight lifted (kg, 0 = bodyweight) <input name="weightLifted" type="number" min="0" max="500" step="0.5" value="20"></label>
         <label data-for="yoga">Style
           <select name="style">
             <option>Hatha</option>
@@ -58,7 +59,10 @@
           </select>
         </label>
 
-        <button type="submit">Add exercise</button>
+        <div class="row">
+          <button type="submit" id="exercise-submit">Add exercise</button>
+          <button type="button" id="edit-cancel" class="secondary hidden">Cancel</button>
+        </div>
       </form>
       <p id="msg"></p>
     </aside>

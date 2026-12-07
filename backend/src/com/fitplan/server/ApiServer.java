@@ -1,8 +1,8 @@
 package com.fitplan.server;
 
+import com.fitplan.interfaces.RepBased;
 import com.fitplan.interfaces.Timed;
-import com.fitplan.model.Exercise;
-import com.fitplan.model.Workout;
+import com.fitplan.model.*;
 import com.fitplan.service.WorkoutService;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -56,12 +56,16 @@ public class ApiServer {
         // POST /api/exercises -> add an exercise to a workout
         server.createContext("/api/exercises", ex -> handle(ex, () -> {
             Map<String, String> f = readForm(ex);
-            Exercise e = service.createExercise(
-                    f.get("type"), f.get("name"), f.get("intensity"),
-                    toInt(f.get("minutes"), 0), toInt(f.get("sets"), 0), toInt(f.get("reps"), 0),
-                    toDouble(f.get("weightLifted"), 0), f.get("style"), toInt(f.get("rounds"), 1));
-            service.addExercise(toInt(f.get("workoutId"), -1), e);
+            service.addExercise(toInt(f.get("workoutId"), -1), exerciseFromForm(f));
             send(ex, 201, "{\"ok\":true}");
+        }));
+
+        // POST /api/exercises/update -> replace an exercise with an edited one (workoutId, exerciseId + fields)
+        server.createContext("/api/exercises/update", ex -> handle(ex, () -> {
+            Map<String, String> f = readForm(ex);
+            service.updateExercise(toInt(f.get("workoutId"), -1), toInt(f.get("exerciseId"), -1),
+                    exerciseFromForm(f));
+            send(ex, 200, "{\"ok\":true}");
         }));
 
         // POST /api/exercises/delete -> remove an exercise (workoutId, exerciseId)
@@ -79,6 +83,14 @@ public class ApiServer {
     }
 
     // ===================== helper methods =====================
+
+    /** Builds the right Exercise subclass from the form fields (add and edit share this). */
+    private Exercise exerciseFromForm(Map<String, String> f) {
+        return service.createExercise(
+                f.get("type"), f.get("name"), f.get("intensity"),
+                toInt(f.get("minutes"), 0), toInt(f.get("sets"), 0), toInt(f.get("reps"), 0),
+                toDouble(f.get("weightLifted"), 0), f.get("style"), toInt(f.get("rounds"), 0));
+    }
 
     /** Small functional interface so each route can be written as a lambda. */
     private interface Action { void run() throws Exception; }
@@ -149,13 +161,24 @@ public class ApiServer {
     }
 
     private static String exerciseJson(Exercise e, double bodyWeight) {
-        return "{\"id\":" + e.getId()
-                + ",\"type\":" + q(e.getType())
-                + ",\"name\":" + q(e.getName())
-                + ",\"details\":" + q(e.getDetails())
-                + ",\"timed\":" + (e instanceof Timed)
-                + ",\"minutes\":" + e.getDurationMinutes()
-                + ",\"calories\":" + Math.round(e.caloriesBurned(bodyWeight)) + "}";
+        StringBuilder sb = new StringBuilder();
+        sb.append("{\"id\":").append(e.getId())
+          .append(",\"type\":").append(q(e.getType()))
+          .append(",\"name\":").append(q(e.getName()))
+          .append(",\"details\":").append(q(e.getDetails()))
+          .append(",\"intensity\":").append(q(e.getIntensity()))
+          .append(",\"timed\":").append(e instanceof Timed)
+          .append(",\"minutes\":").append(e.getDurationMinutes())
+          .append(",\"calories\":").append(Math.round(e.caloriesBurned(bodyWeight)));
+        // The raw values the edit form needs, read through the interfaces / subclasses
+        if (e instanceof RepBased) {
+            RepBased r = (RepBased) e;
+            sb.append(",\"sets\":").append(r.getSets()).append(",\"reps\":").append(r.getReps());
+        }
+        if (e instanceof Strength) sb.append(",\"weightLifted\":").append(((Strength) e).getWeightLifted());
+        if (e instanceof HIIT) sb.append(",\"rounds\":").append(((HIIT) e).getRounds());
+        if (e instanceof Yoga) sb.append(",\"style\":").append(q(((Yoga) e).getStyle()));
+        return sb.append("}").toString();
     }
 
     private static String workoutJson(Workout w) {

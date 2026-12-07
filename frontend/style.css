@@ -22,6 +22,7 @@ button.link:hover { color: #d33; }
 #workouts { display: flex; flex-direction: column; gap: 20px; }
 .workout-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .workout-head h2 { margin: 0; font-size: 1.3rem; }
+.workout-head button { margin-left: auto; }
 .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 14px 0; }
 .total { background: #f7f5fb; border-radius: 10px; padding: 12px; }
 .total span { display: block; font-size: 1.5rem; font-weight: 700; color: #3a2a5c; }
@@ -35,3 +36,35 @@ td { padding: 8px; border-bottom: 1px solid #f2f2f2; }
 .muted { color: #888; font-size: .8rem; }
 .empty { color: #888; text-align: center; padding: 30px; }
 @media (max-width: 600px) { .hide-sm { display: none; } }
+
+/* ---------- edit mode ---------- */
+button.secondary { background: #ececf2; color: #3a2a5c; }
+button.secondary:hover { background: #dedeea; }
+.row > button { flex: 1; }
+form.editing { box-shadow: 0 0 0 2px #ff6b35, 0 1px 4px rgba(0,0,0,.08); }
+select:disabled { color: #666; background: #f4f4f6; }
+tr.is-editing td { background: #fff4ee; }
+td.actions { white-space: nowrap; text-align: right; }
+
+/* ---------- calorie breakdown bar ---------- */
+.breakdown { margin: 0 0 14px; }
+.bar { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: #eee; }
+.bar span { display: block; height: 100%; transition: width .3s; }
+.bar span + span { border-left: 2px solid white; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: .8rem; color: #444; }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+
+/* ---------- small screens ---------- */
+.table-wrap { overflow-x: auto; }
+.show-sm { display: none; }
+@media (max-width: 600px) {
+  .show-sm { display: block; margin-top: 2px; }
+  header { padding: 18px 16px; }
+  header h1 { font-size: 1.6rem; }
+  .totals { gap: 8px; }
+  .total { padding: 10px; }
+  .total span { font-size: 1.2rem; }
+  .total small { font-size: .72rem; }
+  td, th { padding: 8px 4px; }
+  button.link { padding: 8px 6px; }   /* bigger tap targets */
+}
