@@ -426,7 +426,7 @@ async function refresh() {
   drawSidebar();
   drawMain();
   drawExerciseHead();
-  if (profile.name) $("nudge").classList.remove("show");
+  if (profile.name) hideNudge();
 }
 
 // ===== Events =====
@@ -592,19 +592,33 @@ document.addEventListener("keydown", e => {
 updateFields();
 // ===== First visit: a small card at the top asks for profile details =====
 const NUDGE_KEY = "fitplan_nudge_later";   // "Not now" hides it until the browser is reopened
+const NUDGE_MS = 10000;                     // slides away by itself after 10 s
+let nudgeTimer = null;
+function hideNudge() {
+  clearTimeout(nudgeTimer);
+  $("nudge").classList.remove("show");
+}
+function startNudgeTimer() {
+  clearTimeout(nudgeTimer);
+  nudgeTimer = setTimeout(hideNudge, NUDGE_MS);
+}
 function updateNudge() {
   const show = !profile.name && !sessionStorage.getItem(NUDGE_KEY);
   $("nudge").classList.toggle("show", show);
+  if (show) startNudgeTimer();
 }
+// Pointer over the card: hold it; pointer leaves: start the 10 s again
+$("nudge").addEventListener("mouseenter", () => clearTimeout(nudgeTimer));
+$("nudge").addEventListener("mouseleave", () => { if ($("nudge").classList.contains("show")) startNudgeTimer(); });
 $("nudge-go").addEventListener("click", () => {
-  $("nudge").classList.remove("show");
+  hideNudge();
   openProfile();
   // on a tablet the form sits below the workout: bring it into view
   if (!isPhone() && innerWidth <= 1180) $("side").scrollIntoView({ behavior: "smooth", block: "start" });
 });
 $("nudge-close").addEventListener("click", () => {
   sessionStorage.setItem(NUDGE_KEY, "1");
-  $("nudge").classList.remove("show");
+  hideNudge();
 });
 
 refresh().then(() => setTimeout(updateNudge, 500));
