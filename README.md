@@ -10,9 +10,12 @@
 ![FitPlan screenshot](docs/screenshot.png)
 
 A full-stack web app where you create gym workouts, add exercises (Cardio, HIIT, Strength, Yoga),
-and instantly see **total calories burned** and **total duration**.
+and instantly see **total calories burned** and **total duration**, with a bar showing how the
+calories split across exercise types. Any exercise can be edited after it is added, and every
+workout is saved to a text file, so nothing is lost when the server restarts.
 
-- **Backend:** pure Java, using Java's built-in `com.sun.net.httpserver` (no libraries, no database)
+- **Backend:** pure Java, using Java's built-in `com.sun.net.httpserver` (no libraries, no database:
+  workouts are saved to `backend/data/workouts.txt`)
 - **Frontend:** HTML + CSS + JavaScript, talks to the Java backend through a small REST API
 
 ## How to run
@@ -34,10 +37,11 @@ java -cp out com.fitplan.Main
 The app is deployed on [Render](https://render.com) using the included `Dockerfile`.
 Every push to the `main` branch automatically redeploys the live site.
 The server reads the `PORT` environment variable that Render provides.
+On Render's free plan the disk is reset on every redeploy, so saved workouts last until the next deploy.
 
 ---
 
-## Project structure (4 packages)
+## Project structure (5 packages)
 ```
 backend/src/com/fitplan/
 ├── Main.java                    entry point: sample data + starts server
@@ -52,6 +56,7 @@ backend/src/com/fitplan/
 │   ├── Yoga.java                extends Exercise implements Timed
 │   └── Workout.java             holds a list of Exercises, computes totals
 ├── service/WorkoutService.java  PACKAGE com.fitplan.service - business logic
+├── storage/WorkoutStore.java    PACKAGE com.fitplan.storage - saves/loads workouts (text file)
 └── server/ApiServer.java        PACKAGE com.fitplan.server - web server / REST API
 frontend/
 ├── index.html                   page layout + forms
@@ -117,7 +122,7 @@ frontend/
 ### Module 3 - Packages and Interfaces
 | Concept | Where |
 |---|---|
-| Packages | `com.fitplan.model`, `.interfaces`, `.service`, `.server` |
+| Packages | `com.fitplan.model`, `.interfaces`, `.service`, `.storage`, `.server` |
 | `import` | top of every file, e.g. `import com.fitplan.interfaces.Timed;` |
 | Defining an interface | `Timed`, `RepBased` |
 | Implementing an interface | `Cardio implements Timed`, `Strength implements RepBased` |
@@ -127,6 +132,18 @@ frontend/
 | Static interface method | `Timed.isValidMinutes()` (used in `Cardio`/`Yoga` constructors) |
 | `instanceof` with an interface | `Workout.getTimedCount()` |
 | Exception handling | constructors throw `IllegalArgumentException`; `ApiServer.handle()` catches it and sends the error to the browser |
+| Downcasting after `instanceof` | `WorkoutStore.toLine()`: `(HIIT) e`, `(Strength) e` to reach subclass getters |
+
+### Extra - File handling and more
+| Concept | Where |
+|---|---|
+| Writing a file (`PrintWriter`) | `WorkoutStore.save()` |
+| Reading a file (`BufferedReader`) | `WorkoutStore.loadInto()` |
+| try-with-resources | both of the above: the file is closed automatically |
+| Checked exceptions (`throws IOException`) | `WorkoutStore.save()`, caught in `WorkoutService.save()` |
+| Catching an exception and carrying on | `loadInto()` skips a broken line instead of failing the whole load |
+| Varargs (`Object... parts`) | `WorkoutStore.join()` |
+| Static array + loop | `Yoga.STYLES`, `Yoga.isValidStyle()` |
 
 ---
 
@@ -142,6 +159,10 @@ Each subclass overrides `caloriesBurned()` with its own MET value:
 | Yoga | MET by style: Hatha 2.5, Vinyasa 3.0, Power 4.0 |
 
 Strength duration = (total reps x 4 sec + 60 sec rest per set), converted to minutes.
+
+Input limits (checked in the constructors, shown as a message in the browser):
+minutes 1-180, HIIT rounds 1-50, sets 1-20, reps 1-100, weight lifted 0-500 kg,
+body weight 20-300 kg, names up to 60 characters, Yoga style Hatha / Vinyasa / Power.
 
 ---
 
@@ -162,6 +183,7 @@ Strength duration = (total reps x 4 sec + 60 sec rest per set), converted to min
 | POST | `/api/workouts` | create workout (`name`, `weight`) |
 | POST | `/api/workouts/delete` | delete workout (`id`) |
 | POST | `/api/exercises` | add exercise (`workoutId`, `type`, `name`, + type-specific fields) |
+| POST | `/api/exercises/update` | edit exercise (`workoutId`, `exerciseId`, + the same fields as adding) |
 | POST | `/api/exercises/delete` | remove exercise (`workoutId`, `exerciseId`) |
 
 ---
@@ -176,8 +198,13 @@ Strength duration = (total reps x 4 sec + 60 sec rest per set), converted to min
 - **Strength**: rep-based, implements `RepBased`. It has 2 constructors: weighted and bodyweight.
 - **Workout**: a list of exercises. The totals loop over the list without knowing which
   subclass each item is. That is polymorphism.
-- **WorkoutService**: stores workouts, creates the correct exercise subclass (factory method).
+- **WorkoutService**: stores workouts, creates the correct exercise subclass (factory method),
+  and saves to the file after every change. Editing builds a new exercise and puts it in the old one's place.
+- **WorkoutStore**: turns each workout and exercise into one line of text and back.
+  It uses `instanceof` to find each exercise's real class, so it knows which fields to write.
 - **ApiServer**: the bridge between browser and Java. Each URL is mapped to a service method,
   and results are converted to JSON text.
-- **Main**: creates a sample workout, prints it (console demo of overriding), starts the server.
-- **app.js**: sends form data with `fetch`, receives JSON, builds the HTML table.
+- **Main**: loads the saved workouts (or creates a sample one on the first run), prints them
+  (console demo of overriding), starts the server.
+- **app.js**: sends form data with `fetch`, receives JSON, builds the HTML table and the calorie bar.
+  The "Edit" button fills the exercise form with that exercise's values and switches it into edit mode.
