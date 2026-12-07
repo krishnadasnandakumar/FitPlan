@@ -37,7 +37,12 @@ and time spent, worked out for your own body weight.
 ## Features
 
 - **Workouts and exercises.** Create workouts and fill them with four kinds of exercise: Cardio,
-  HIIT, Strength and Yoga. Every exercise can be edited or removed later.
+  HIIT, Strength and Yoga. Every exercise can be edited or removed later, and can carry a short
+  description (form cues or your own notes).
+- **Premade splits.** Push Pull Legs, Upper / Lower, Arnold Split, Fat-loss Conditioning and Full
+  Body, with starting weights and form cues for every exercise. Preview a split with its time and
+  calories for your weight, then add all its days as workouts in one click. The split that fits
+  your profile's goal is marked.
 - **Live totals.** Each workout shows its total calories and minutes, plus a bar showing how the
   calories split across exercise types.
 - **Profiles.** Name, age, gender, height, weight and a training goal (hypertrophy, strength
@@ -51,8 +56,10 @@ and time spent, worked out for your own body weight.
   loaded again at startup.
 - **Input validation.** Every value is checked in the Java constructors, and the browser shows a
   clear message instead of an error page.
-- **Responsive layout.** Three panels on desktop (library, workout, editor) that stack into one
-  column on a phone.
+- **Built for desktop and phone.** Three panels on desktop (library, workout, editor). On a phone:
+  a library screen and a workout screen with a back button, forms that slide up from the bottom,
+  a floating add button, tap-to-edit rows, and the phone's back gesture closes the form or returns
+  to the library.
 
 **Technology:** Java's built-in `com.sun.net.httpserver` for the backend (no frameworks, no
 libraries, no database), and plain HTML, CSS and JavaScript for the frontend.
@@ -145,8 +152,11 @@ backend/src/com/fitplan/
 │   ├── Profile.java             immutable: weight, height, age, gender, goal, BMI
 │   ├── Goal.java                enum of training goals, each with a label and a tip
 │   ├── User.java                one person: a Profile and their own list of Workouts
-│   └── Account.java             one browser: its profiles (Users) and the active one
-├── service/WorkoutService.java  package com.fitplan.service: business logic, accounts, profiles
+│   ├── Account.java             one browser: its profiles (Users) and the active one
+│   └── SplitTemplate.java       a premade split: days (static nested class) of exercise lambdas
+├── service/                     package com.fitplan.service
+│   ├── WorkoutService.java      business logic: accounts, profiles, workouts, exercises
+│   └── TemplateCatalog.java     the premade splits and their form cues (static initializer)
 ├── storage/WorkoutStore.java    package com.fitplan.storage: saves and loads the text file
 └── server/ApiServer.java        package com.fitplan.server: web server and REST API
 frontend/
@@ -198,7 +208,7 @@ Account ──has many──► User ──has a──► Profile ──has a─
 | Constructor overloading + `this(...)` | `Exercise(name)` calls `Exercise(name, intensity)`; `Strength(name, sets, reps)`; `Workout(name)`; `Profile(weightKg)`; `User()` |
 | `this` keyword | `this.name = name` in constructors |
 | Method overloading | `Exercise.caloriesBurned()` / `caloriesBurned(double)`; `WorkoutService.createWorkout(user, name)` / `createWorkout(user, name, weight)` |
-| Encapsulation | `private` fields with getters; validation in `setIntensity()` and in the `Workout` and `Profile` constructors |
+| Encapsulation | `private` fields with getters; validation in `setIntensity()`, `setDescription()` and in the `Workout` and `Profile` constructors |
 | Immutable class | `Profile`: all fields `final`, no setters; saving a profile creates a new object |
 | Access modifiers | `public`, `private`, `protected` (`name`, `metFormula()`) |
 | `static` variables and methods | `Exercise.nextId`, `User.nextId`, `getTotalCreated()`, `DEFAULT_BODY_WEIGHT`, `WorkoutService.isValidAccountId()` |
@@ -247,6 +257,12 @@ Account ──has many──► User ──has a──► Profile ──has a─
 | Anonymous inner class | the `LinkedHashMap` in `WorkoutService` overrides `removeEldestEntry()` to keep at most 500 accounts |
 | Lambdas and a functional interface | each route in `ApiServer` is a lambda for its `Action` interface |
 | Varargs | `WorkoutStore.join(Object... parts)` |
+| Static nested class | `SplitTemplate.Day`: a day only exists inside a split |
+| Static initializer block | `TemplateCatalog` fills its splits and cues in `static { ... }` when the class loads |
+| `Supplier<Exercise>` lambdas | each premade exercise is `() -> new Strength(...)`, so every use builds new objects |
+| Method chaining (returning `this`) | `day("Push Day").add(...).add(...)` in `TemplateCatalog` |
+| Unmodifiable collection | `TemplateCatalog.getAll()` returns `Collections.unmodifiableList(...)` |
+| Private constructor (utility class) | `TemplateCatalog`: only static members, no objects |
 
 ---
 
@@ -276,6 +292,7 @@ BMI is weight (kg) / height (m)², with the usual categories (under 18.5, 18.5-2
 | Body weight | 20-300 kg |
 | Height / age | 100-250 cm / 10-100 (both optional) |
 | Names | up to 60 characters (profile name up to 40) |
+| Exercise description | up to 200 characters (optional) |
 | Yoga style | Hatha, Vinyasa or Power |
 
 ---
@@ -295,6 +312,8 @@ errors come back as `{"error": "..."}` with status 400.
 | POST | `/api/profiles/delete` | delete a profile and its workouts: `id` (not the last one) |
 | GET | `/api/profile` | the active profile, with BMI and the goal's tip |
 | POST | `/api/profile` | edit the active profile: `name`, `age`, `gender`, `height`, `weight`, `goal` |
+| GET | `/api/templates` | the premade splits, each day with its exercises and totals for the active profile's weight |
+| POST | `/api/templates` | add a split to the active profile: `key` (e.g. `ppl`); one workout per day |
 | GET | `/api/workouts` | all workouts, with exercises and totals |
 | POST | `/api/workouts` | create a workout: `name` (uses the profile's weight) |
 | POST | `/api/workouts/delete` | delete a workout: `id` |
@@ -302,7 +321,7 @@ errors come back as `{"error": "..."}` with status 400.
 | POST | `/api/exercises/update` | edit an exercise: `workoutId`, `exerciseId` + the same fields |
 | POST | `/api/exercises/delete` | remove an exercise: `workoutId`, `exerciseId` |
 
-Fields by exercise type: cardio `intensity`, `minutes`; hiit `minutes`, `rounds`;
+Every exercise also takes an optional `description`. Fields by exercise type: cardio `intensity`, `minutes`; hiit `minutes`, `rounds`;
 strength `intensity`, `sets`, `reps`, `weightLifted`; yoga `style`, `minutes`.
 
 ---
@@ -317,14 +336,14 @@ account|a0e13ecae817aeeb603af26a769f2442|0
 profile|Krish|19|male|178.0|70.4|HYPERTROPHY
 workout|Full+Body+Monday|70.4
 cardio|Treadmill+Run|medium|20
-strength|Bench+Press|high|4|10|50.0
+strength|Bench+Press|high|4|10|50.0|Lower+the+bar+to+mid-chest
 profile|Krishna|0||0.0|65.0|FAT_LOSS
 workout|Krishna+Cardio|65.0
 ```
 
 An `account` line holds the cookie id and the position of the active profile. Each `profile` line
 starts a new profile in that account, workout lines belong to the profile above them, and exercise
-lines to the workout above them. The file is written to a temporary file first and then swapped in, so a crash in
+lines to the workout above them. An exercise line can end with an optional description. The file is written to a temporary file first and then swapped in, so a crash in
 the middle of a save cannot leave a half-written file. When loading, a broken line is skipped with
 a warning on the console.
 
@@ -371,6 +390,9 @@ sets, and marks its cookie `Secure` when the request came in over HTTPS.
   user's own workouts.
 - **Account**: one browser. It holds up to 10 `User`s, remembers the active one, and refuses to
   delete the last.
+- **SplitTemplate / TemplateCatalog**: the premade splits. Each day keeps its exercises as lambdas,
+  so adding a split builds brand-new `Exercise` objects for that profile, with a form cue as the
+  description.
 - **WorkoutService**: the business logic. It keeps all accounts in a map, creates, switches and
   deletes profiles, creates the right exercise subclass (factory method), gives a new browser a
   sample workout, and saves after every change.
@@ -380,4 +402,6 @@ sets, and marks its cookie `Secure` when the request came in over HTTPS.
   each URL to a service method, and converts the results to JSON.
 - **Main**: loads the saved data, prints a sample workout to the console, and starts the server.
 - **app.js**: sends form data with `fetch`, receives JSON and draws the three panels: the profile
-  switcher and workout library, the selected workout (cover, calorie bar, exercise list) and the forms on the right.
+  switcher, workout library and premade splits; the selected workout or split preview; and the
+  forms. On a phone it switches between the library and workout screens and opens the forms as a
+  bottom sheet, using the browser history so the back button works.

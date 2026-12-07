@@ -5,7 +5,9 @@ import com.fitplan.storage.WorkoutStore;
 
 import java.io.IOException;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -132,7 +134,7 @@ public class WorkoutService {
                 new Yoga("Cool-down Stretch", "Hatha", 15)
         };
         for (Exercise e : sample) {
-            fullBody.addExercise(e);
+            fullBody.addExercise(TemplateCatalog.cue(e));   // with its form cue as the description
         }
         u.getWorkouts().add(fullBody);
     }
@@ -167,6 +169,19 @@ public class WorkoutService {
         if (name.length() > MAX_NAME_LENGTH) {
             throw new IllegalArgumentException(what + " name is too long (max " + MAX_NAME_LENGTH + " characters)");
         }
+    }
+
+    /** Adds every day of a premade split to the user as a new workout. */
+    public List<Workout> addTemplate(User u, String key) {
+        SplitTemplate t = TemplateCatalog.find(key);
+        List<Workout> added = new ArrayList<Workout>();
+        for (SplitTemplate.Day day : t.getDays()) {
+            Workout w = day.build(u.getProfile().getWeightKg());
+            u.getWorkouts().add(w);
+            added.add(w);
+        }
+        save();
+        return added;
     }
 
     public void deleteWorkout(User u, int workoutId) {

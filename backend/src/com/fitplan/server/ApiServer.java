@@ -3,6 +3,7 @@ package com.fitplan.server;
 import com.fitplan.interfaces.RepBased;
 import com.fitplan.interfaces.Timed;
 import com.fitplan.model.*;
+import com.fitplan.service.TemplateCatalog;
 import com.fitplan.service.WorkoutService;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -84,6 +85,18 @@ public class ApiServer {
             }
         }));
 
+        // GET  /api/templates -> the premade splits, with each day's exercises and totals
+        //                       worked out for the active profile's weight
+        // POST /api/templates -> add a split to the active profile (key); one workout per day
+        server.createContext("/api/templates", ex -> handle(ex, (account, user) -> {
+            if ("POST".equals(ex.getRequestMethod())) {
+                List<Workout> added = service.addTemplate(user, readForm(ex).get("key"));
+                send(ex, 201, workoutsJson(added));
+            } else {
+                send(ex, 200, templatesJson(user));
+            }
+        }));
+
         // POST /api/workouts/delete -> delete a workout (id)
         server.createContext("/api/workouts/delete", ex -> handle(ex, (account, user) -> {
             service.deleteWorkout(user, toInt(readForm(ex).get("id"), -1));
@@ -128,10 +141,12 @@ public class ApiServer {
 
     /** Builds the right Exercise subclass from the form fields (add and edit share this). */
     private Exercise exerciseFromForm(Map<String, String> f) {
-        return service.createExercise(
+        Exercise e = service.createExercise(
                 f.get("type"), f.get("name"), f.get("intensity"),
                 toInt(f.get("minutes"), 0), toInt(f.get("sets"), 0), toInt(f.get("reps"), 0),
                 toDouble(f.get("weightLifted"), 0), f.get("style"), toInt(f.get("rounds"), 0));
+        e.setDescription(f.get("description"));
+        return e;
     }
 
     /** Small functional interface so each route can be written as a lambda
@@ -243,7 +258,13 @@ public class ApiServer {
     /** Makes a Java String safe to put inside JSON. */
     private static String q(String s) {
         if (s == null) return "null";
-        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ") + "\"";
+        StringBuilder sb = new StringBuilder("\"");
+        for (char c : s.toCharArray()) {
+            if (c == '"' || c == '\\') sb.append('\\').append(c);
+            else if (c < 0x20) sb.append(' ');          // newlines, tabs... become spaces
+            else sb.append(c);
+        }
+        return sb.append('"').toString();
     }
 
     private static String exerciseJson(Exercise e, double bodyWeight) {
@@ -252,6 +273,7 @@ public class ApiServer {
           .append(",\"type\":").append(q(e.getType()))
           .append(",\"name\":").append(q(e.getName()))
           .append(",\"details\":").append(q(e.getDetails()))
+          .append(",\"description\":").append(q(e.getDescription()))
           .append(",\"intensity\":").append(q(e.getIntensity()))
           .append(",\"timed\":").append(e instanceof Timed)
           .append(",\"minutes\":").append(e.getDurationMinutes())
@@ -265,6 +287,30 @@ public class ApiServer {
         if (e instanceof HIIT) sb.append(",\"rounds\":").append(((HIIT) e).getRounds());
         if (e instanceof Yoga) sb.append(",\"style\":").append(q(((Yoga) e).getStyle()));
         return sb.append("}").toString();
+    }
+
+    /** Each day is built as a throwaway Workout (never stored) just to get its totals. */
+    private static String templatesJson(User user) {
+        StringBuilder sb = new StringBuilder("[");
+        List<SplitTemplate> all = TemplateCatalog.getAll();
+        for (int i = 0; i < all.size(); i++) {
+            SplitTemplate t = all.get(i);
+            if (i > 0) sb.append(",");
+            sb.append("{\"key\":").append(q(t.getKey()))
+              .append(",\"name\":").append(q(t.getName()))
+              .append(",\"code\":").append(q(t.getCode()))
+              .append(",\"description\":").append(q(t.getDescription()))
+              .append(",\"goal\":").append(q(t.getGoal().name()))
+              .append(",\"goalLabel\":").append(q(t.getGoal().getLabel()))
+              .append(",\"days\":[");
+            List<SplitTemplate.Day> days = t.getDays();
+            for (int d = 0; d < days.size(); d++) {
+                if (d > 0) sb.append(",");
+                sb.append(workoutJson(days.get(d).build(user.getProfile().getWeightKg())));
+            }
+            sb.append("]}");
+        }
+        return sb.append("]").toString();
     }
 
     private static String profilesJson(Account a) {

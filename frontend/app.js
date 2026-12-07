@@ -13,9 +13,13 @@ let profile = null;    // the active profile, from GET /api/profile
 let profiles = [];     // every profile on this browser, from GET /api/profiles
 let profileMode = "edit"; // the profile form either edits the active profile or creates a "new" one
 let selectedId = null; // workout shown in the middle panel
+let templates = [];   // premade splits, from GET /api/templates
+let previewKey = null; // split shown in the middle panel instead of a workout
 let editing = null;    // { workoutId, exerciseId } while editing an exercise
 
 const TYPES = ["Cardio", "HIIT", "Strength", "Yoga"];
+const GOAL_COLOR = { HYPERTROPHY: "#ff6b35", STRENGTH: "#5b8def", MUSCLE_GAIN: "#c38bff", FAT_LOSS: "#ff5d73", GENERAL_FITNESS: "#3fb6a8" };
+const GOAL_TINT = { HYPERTROPHY: "#7a3518", STRENGTH: "#2b4f96", MUSCLE_GAIN: "#5a3a8a", FAT_LOSS: "#8f2a3a", GENERAL_FITNESS: "#1f6f66" };
 const TINT = { Cardio: "#1f6f66", HIIT: "#8f2a3a", Strength: "#2b4f96", Yoga: "#6a3f9e" };
 const ICON = {
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
@@ -91,8 +95,19 @@ function drawSidebar() {
       <span class="switch-name">Add</span>
     </button>` : "");
 
+  // Premade splits: the one for this profile's goal first
+  const sorted = templates.slice().sort((a, b) => (b.goal === profile.goal) - (a.goal === profile.goal));
+  $("splits").innerHTML = sorted.map(t => `
+    <li data-split="${t.key}" class="${t.key === previewKey ? "active" : ""}">
+      <div class="cover split-cover" style="--c:${GOAL_COLOR[t.goal]}"><span>${esc(t.code)}</span></div>
+      <div>
+        <div class="lib-name">${esc(t.name)}</div>
+        <div class="lib-sub">${t.goal === profile.goal ? `<span class="rec">For your goal</span> · ` : ""}Split · ${t.days.length} day${t.days.length === 1 ? "" : "s"}</div>
+      </div>
+    </li>`).join("");
+
   $("library").innerHTML = workouts.map(w => `
-    <li data-select="${w.id}" class="${w.id === selectedId ? "active" : ""}">
+    <li data-select="${w.id}" class="${w.id === selectedId && !previewKey ? "active" : ""}">
       ${cover(w, false)}
       <div>
         <div class="lib-name">${esc(w.name)}</div>
@@ -104,6 +119,8 @@ function drawSidebar() {
 // ===== Middle: the selected workout =====
 function drawMain() {
   const main = $("main");
+  const tpl = previewKey && templates.find(t => t.key === previewKey);
+  if (tpl) return drawSplit(main, tpl);
   const w = selected();
   if (!w) {
     main.style.removeProperty("--tint");
@@ -116,11 +133,15 @@ function drawMain() {
     return;
   }
   const parts = split(w);
+  const partsTotal = parts.reduce((s, p) => s + p.kcal, 0);   // shares add up to 100%
   main.style.setProperty("--tint", parts.length ? TINT[parts[0].t] : "#4a3f36"); // colour of the biggest type
   const who = profile.name ? `<b>${esc(profile.name)}</b><span class="dot">•</span>` : "";
 
   main.innerHTML = `
     <header class="hero">
+      <button class="icon-btn back m-only" data-back title="Back to your workouts" aria-label="Back to your workouts">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
       ${cover(w, true)}
       <div class="hero-text">
         <div class="kicker">Workout</div>
@@ -134,7 +155,7 @@ function drawMain() {
         <div class="breakdown">${parts.length ? `
           <div class="bar">${parts.map(p => `<span class="${p.t}" style="flex:${p.kcal}" title="${p.t}: ${p.kcal} kcal"></span>`).join("")}</div>
           <div class="legend">${parts.map(p =>
-            `<span><i class="${p.t}"></i>${p.t} <b>${p.kcal}</b> kcal · ${Math.round(p.kcal * 100 / w.totalCalories)}%</span>`).join("")}</div>` : ""}
+            `<span><i class="${p.t}"></i>${p.t} <b>${p.kcal}</b> kcal · ${Math.round(p.kcal * 100 / partsTotal)}%</span>`).join("")}</div>` : ""}
         </div>
         <button class="icon-btn" data-del-workout="${w.id}" title="Delete workout" aria-label="Delete workout">${ICON.trash}</button>
       </div>
@@ -149,7 +170,8 @@ function drawMain() {
           <span class="n">${i + 1}</span>
           <div style="min-width:0">
             <div class="t-name">${esc(e.name)}</div>
-            <div class="t-sub">${esc(e.details)}</div>
+            <div class="t-sub"><i class="tdot ${e.type} m-only"></i>${esc(e.details)}</div>
+            ${e.description ? `<div class="t-desc">${esc(e.description)}</div>` : ""}
           </div>
           <span class="type"><i class="${e.type}"></i>${e.type}</span>
           <span class="num mins">${e.minutes} min</span>
@@ -162,6 +184,49 @@ function drawMain() {
       </div>` : `<p class="empty" style="padding:30px 0">Nothing here yet. Add your first exercise on the right.</p>`}
     </div>`;
   markEditingRow();
+}
+
+// ===== Middle, alternative: preview of a premade split =====
+function drawSplit(main, t) {
+  main.style.setProperty("--tint", GOAL_TINT[t.goal]);
+  const mins = Math.round(t.days.reduce((s, d) => s + d.totalMinutes, 0) / t.days.length);
+  main.innerHTML = `
+    <header class="hero">
+      <button class="icon-btn back m-only" data-back title="Back" aria-label="Back">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="cover big split-cover" style="--c:${GOAL_COLOR[t.goal]}"><span>${esc(t.code)}</span></div>
+      <div class="hero-text">
+        <div class="kicker">Premade split · ${esc(t.goalLabel)}</div>
+        <h1>${esc(t.name)}</h1>
+        <div class="meta">${esc(t.description)}</div>
+      </div>
+    </header>
+    <div class="body">
+      <div class="actions">
+        <button class="pill" data-add-split="${t.key}">Add ${t.days.length === 1 ? "this workout" : `all ${t.days.length} workouts`}</button>
+        <span class="muted-line">${t.days.length === 1 ? `1 day · about ${mins} min` : `${t.days.length} days · about ${mins} min each`} · for ${esc(profile.name || "you")} at ${profile.weight} kg</span>
+      </div>
+      ${t.days.map(d => `
+      <section class="split-day">
+        <h3>${esc(d.name)} <span>${d.exercises.length} exercises · ${d.totalMinutes} min · ${d.totalCalories} kcal</span></h3>
+        <div class="tracks">
+          ${d.exercises.map((e, i) => `
+          <div class="track readonly">
+            <span class="n">${i + 1}</span>
+            <div style="min-width:0">
+              <div class="t-name">${esc(e.name)}</div>
+              <div class="t-sub"><i class="tdot ${e.type} m-only"></i>${esc(e.details)}</div>
+              ${e.description ? `<div class="t-desc">${esc(e.description)}</div>` : ""}
+            </div>
+            <span class="type"><i class="${e.type}"></i>${e.type}</span>
+            <span class="num mins">${e.minutes} min</span>
+            <span class="num kcal">${e.calories}</span>
+            <span></span>
+          </div>`).join("")}
+        </div>
+      </section>`).join("")}
+    </div>`;
 }
 
 // ===== Right: exercise form (add / edit) and profile form =====
@@ -188,10 +253,60 @@ function drawExerciseHead() {
   $("exercise-submit").disabled = !w;
 }
 
-function showPanel(which) {          // "exercise" or "profile"
+function showPanel(which, open = true) {   // which: "exercise" or "profile"
   exForm.classList.toggle("hidden", which !== "exercise");
   profileForm.classList.toggle("hidden", which !== "profile");
+  if (open) openSheet();                    // on a phone the panel slides up as a sheet
 }
+
+// ===== Phone layout =====
+// On a phone there are two screens: the library (profile + workout list) and one
+// workout. The right-hand panel becomes a sheet that slides up from the bottom.
+// The browser's back button / back gesture closes the sheet or returns to the library.
+const phone = matchMedia("(max-width: 760px)");
+const isPhone = () => phone.matches;
+let skipPop = false;   // set when we call history.back() ourselves
+
+function setView(v, push) {
+  document.body.classList.toggle("m-workout", v === "workout");
+  document.body.classList.toggle("m-library", v !== "workout");
+  if (push && isPhone()) history.pushState({ view: "workout" }, "");
+  if (isPhone()) window.scrollTo(0, 0);
+}
+
+function goLibrary() {
+  if (history.state && history.state.view === "workout") history.back();  // popstate does the rest
+  else setView("library");
+}
+
+function openSheet() {
+  if (!isPhone() || document.body.classList.contains("sheet-open")) return;
+  document.body.classList.add("sheet-open");
+  history.pushState({ view: document.body.classList.contains("m-workout") ? "workout" : "library", sheet: true }, "");
+}
+
+function closeSheet(fromPop) {
+  if (!document.body.classList.contains("sheet-open")) return;
+  document.body.classList.remove("sheet-open");
+  document.activeElement && document.activeElement.blur();   // hide the phone keyboard
+  if (!fromPop && history.state && history.state.sheet) { skipPop = true; history.back(); }
+}
+
+/** Closes whatever the sheet shows, leaving the panel ready for adding exercises. */
+function dismissSheet(fromPop) {
+  if (editing) stopEdit();
+  showPanel("exercise", false);
+  closeSheet(fromPop);
+}
+
+window.addEventListener("popstate", () => {
+  if (skipPop) { skipPop = false; return; }
+  if (document.body.classList.contains("sheet-open")) return dismissSheet(true);
+  if (document.body.classList.contains("m-workout")) setView("library");
+});
+phone.addEventListener("change", () => { document.body.classList.remove("sheet-open"); });
+$("backdrop").addEventListener("click", () => dismissSheet());
+$("exercise-close").addEventListener("click", () => dismissSheet());
 
 function startEdit(workoutId, exerciseId) {
   const w = workouts.find(w => w.id === workoutId);
@@ -207,14 +322,16 @@ function startEdit(workoutId, exerciseId) {
   if (e.rounds != null) f.rounds.value = e.rounds;
   if (e.sets != null) { f.sets.value = e.sets; f.reps.value = e.reps; f.weightLifted.value = e.weightLifted; }
   if (e.style != null) f.style.value = e.style;
+  f.description.value = e.description || "";
   f.exerciseId.value = exerciseId;
   f.exerciseId.disabled = false;
   $("exercise-submit").textContent = "Save changes";
   $("edit-cancel").classList.remove("hidden");
+  $("exercise-remove").classList.remove("hidden");
   exForm.classList.add("editing");
   showPanel("exercise");
   drawExerciseHead();
-  f.name.focus();
+  if (!isPhone()) f.name.focus();
   markEditingRow();
 }
 
@@ -222,8 +339,10 @@ function stopEdit() {
   editing = null;
   exForm.elements.exerciseId.disabled = true;
   exForm.elements.name.value = "";
+  exForm.elements.description.value = "";
   $("exercise-submit").textContent = "Add exercise";
   $("edit-cancel").classList.add("hidden");
+  $("exercise-remove").classList.add("hidden");
   exForm.classList.remove("editing");
   drawExerciseHead();
   markEditingRow();
@@ -251,7 +370,7 @@ function openProfile() {
   $("profile-delete").classList.toggle("hidden", profiles.length < 2);
   drawTip();
   showPanel("profile");
-  f.name.focus();
+  if (!isPhone()) f.name.focus();
 }
 
 // Profile form, mode "new": an empty form that creates another profile
@@ -268,7 +387,7 @@ function openNewProfile() {
   const tip = profileForm.querySelector(".tip");
   if (tip) tip.remove();
   showPanel("profile");
-  profileForm.elements.name.focus();
+  if (!isPhone()) profileForm.elements.name.focus();
 }
 
 async function switchProfile(id) {
@@ -281,7 +400,7 @@ async function switchProfile(id) {
   toast(`Switched to ${now && now.name ? now.name : "profile"}`);
 }
 
-function closeProfile() { showPanel("exercise"); }
+function closeProfile() { showPanel("exercise", false); closeSheet(); }
 
 // BMI and the training tip for the chosen goal, under the profile form
 function drawTip() {
@@ -300,6 +419,7 @@ async function refresh() {
   profile = await api("/api/profile");
   profiles = await api("/api/profiles");
   workouts = await api("/api/workouts");
+  templates = await api("/api/templates");
   if (!workouts.some(w => w.id === selectedId)) selectedId = workouts.length ? workouts[0].id : null;
   // the exercise being edited was deleted -> leave edit mode
   if (editing && !workouts.some(w => w.id === editing.workoutId && w.exercises.some(e => e.id === editing.exerciseId))) stopEdit();
@@ -322,18 +442,32 @@ $("workout-form").addEventListener("submit", async e => {
     e.target.reset();
     e.target.classList.add("hidden");
     selectedId = w.id;
+    previewKey = null;
     if (editing) stopEdit();
     await refresh();
+    setView("workout", true);
     toast(`Created "${w.name}"`);
   } catch (err) { toast(err.message, false); }
+});
+
+$("splits").addEventListener("click", e => {
+  const li = e.target.closest("[data-split]");
+  if (!li) return;
+  previewKey = li.dataset.split;
+  if (editing) stopEdit();
+  drawSidebar(); drawMain();
+  setView("workout", true);
+  $("main").scrollTop = 0;
 });
 
 $("library").addEventListener("click", e => {
   const li = e.target.closest("[data-select]");
   if (!li) return;
   selectedId = Number(li.dataset.select);
+  previewKey = null;
   if (editing && editing.workoutId !== selectedId) stopEdit();
   drawSidebar(); drawMain(); drawExerciseHead();
+  setView("workout", true);   // on a phone: open the workout screen
 });
 
 exForm.addEventListener("submit", async e => {
@@ -342,10 +476,13 @@ exForm.addEventListener("submit", async e => {
     if (editing) {
       await api("/api/exercises/update", new FormData(exForm));
       stopEdit();
+      closeSheet();
       toast("Exercise updated");
     } else {
       await api("/api/exercises", new FormData(exForm));
       exForm.elements.name.value = "";
+      exForm.elements.description.value = "";
+      closeSheet();
       toast("Exercise added");
     }
     refresh();
@@ -369,6 +506,7 @@ profileForm.addEventListener("submit", async e => {
       profile = await api("/api/profile", new FormData(profileForm));
       drawTip();
       await refresh();
+      if (isPhone()) closeProfile();
       toast("Profile saved");
     }
   } catch (err) { toast(err.message, false); }
@@ -397,21 +535,56 @@ $("switcher").addEventListener("click", e => {
 // Buttons inside the workout page
 $("main").addEventListener("click", async e => {
   const b = e.target.closest("button");
-  if (!b) return;
+  if (!b) {
+    // tapping an exercise row edits it (the main way on a phone)
+    const row = e.target.closest(".track[data-row]");
+    if (row) { const [w, x] = row.dataset.row.split("-").map(Number); startEdit(w, x); }
+    return;
+  }
   const d = b.dataset;
   try {
-    if ("newWorkout" in d) return $("new-workout-toggle").click();
-    if ("focusAdd" in d) { if (editing) stopEdit(); showPanel("exercise"); return exForm.elements.name.focus(); }
+    if ("back" in d) return goLibrary();
+    if (d.addSplit) {
+      const t = templates.find(x => x.key === d.addSplit);
+      const added = await api("/api/templates", { key: d.addSplit });
+      previewKey = null;
+      selectedId = added[0].id;
+      await refresh();
+      $("main").scrollTop = 0; window.scrollTo(0, 0);
+      return toast(`Added ${added.length} workout${added.length === 1 ? "" : "s"} from ${t.name}`);
+    }
+    if ("newWorkout" in d) { goLibrary(); return $("new-workout-toggle").click(); }
+    if ("focusAdd" in d) {
+      if (editing) stopEdit();
+      showPanel("exercise");
+      if (!isPhone()) exForm.elements.name.focus();
+      return;
+    }
     if (d.editEx) return startEdit(Number(d.workout), Number(d.editEx));
-    if (d.delWorkout && confirm("Delete this workout?")) await api("/api/workouts/delete", { id: d.delWorkout });
+    if (d.delWorkout) {
+      if (!confirm("Delete this workout?")) return;
+      await api("/api/workouts/delete", { id: d.delWorkout });
+      if (isPhone()) goLibrary();
+    }
     if (d.delEx) await api("/api/exercises/delete", { workoutId: d.workout, exerciseId: d.delEx });
+    refresh();
+  } catch (err) { toast(err.message, false); }
+});
+
+$("exercise-remove").addEventListener("click", async () => {
+  if (!editing) return;
+  try {
+    await api("/api/exercises/delete", { workoutId: editing.workoutId, exerciseId: editing.exerciseId });
+    dismissSheet();
+    toast("Exercise removed");
     refresh();
   } catch (err) { toast(err.message, false); }
 });
 
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
-  if (editing) stopEdit();
+  if (document.body.classList.contains("sheet-open")) dismissSheet();
+  else if (editing) stopEdit();
   else if (!profileForm.classList.contains("hidden")) closeProfile();
 });
 

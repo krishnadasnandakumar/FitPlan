@@ -25,13 +25,22 @@ import java.util.List;
  *   cardio|Treadmill+Run|medium|20
  *   hiit|Burpee+Circuit|12|6
  *   strength|Bench+Press|high|4|10|50.0
- *   yoga|Cool-down+Stretch|Hatha|15
+ *   yoga|Cool-down+Stretch|Hatha|15|Slow+breathing      (an optional last field: the description)
  * Profile lines belong to the account line above them, workout lines to the
  * profile line above them, and exercise lines to the workout line above them.
  */
 public class WorkoutStore {
 
     private static final String SEP = "|";
+
+    /** How many fields each exercise line has before the optional description. */
+    private static final java.util.Map<String, Integer> FIELDS = new java.util.HashMap<String, Integer>();
+    static {
+        FIELDS.put("cardio", 4);
+        FIELDS.put("hiit", 4);
+        FIELDS.put("strength", 6);
+        FIELDS.put("yoga", 4);
+    }
     private final File file;
 
     public WorkoutStore(File file) {
@@ -77,6 +86,11 @@ public class WorkoutStore {
      * HIIT is checked before Cardio because a HIIT object IS also a Cardio.
      */
     private String toLine(Exercise e) {
+        String line = typeLine(e);
+        return e.getDescription().isEmpty() ? line : line + SEP + enc(e.getDescription());
+    }
+
+    private String typeLine(Exercise e) {
         String name = enc(e.getName());
         if (e instanceof HIIT) {
             HIIT h = (HIIT) e;
@@ -146,7 +160,12 @@ public class WorkoutStore {
                     } else if (current == null) {
                         throw new IllegalArgumentException("exercise before any workout");
                     } else {
-                        current.addExercise(parseExercise(service, p));
+                        Exercise ex = parseExercise(service, p);
+                        int fields = FIELDS.get(p[0]);
+                        if (p.length > fields) {
+                            ex.setDescription(dec(p[fields]));   // optional description after the fixed fields
+                        }
+                        current.addExercise(ex);
                     }
                 } catch (RuntimeException ex) {   // bad number, missing field, invalid value...
                     System.out.println("Skipping line " + lineNo + " of " + file + ": " + ex.getMessage());

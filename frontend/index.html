@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="m-library">
   <div class="app">
 
     <!-- ============ LEFT: profile + library of workouts ============ -->
@@ -35,6 +35,11 @@
       </form>
 
       <ul class="library" id="library"></ul>
+
+      <div class="library-head">
+        <h2>Premade splits</h2>
+      </div>
+      <ul class="library" id="splits"></ul>
     </aside>
 
     <!-- ============ MIDDLE: the selected workout ============ -->
@@ -49,7 +54,10 @@
             <small id="exercise-kicker">Add to</small>
             <h2 id="exercise-title">Workout</h2>
           </div>
-          <button class="icon-btn hidden" id="edit-cancel" type="button" title="Cancel edit" aria-label="Cancel edit">
+          <button class="icon-btn hidden d-only" id="edit-cancel" type="button" title="Cancel edit" aria-label="Cancel edit">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+          <button class="icon-btn m-only" id="exercise-close" type="button" title="Close" aria-label="Close">
             <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
           </button>
         </div>
@@ -89,7 +97,12 @@
           </select>
         </label>
 
+        <label>Description <span class="hint">optional</span>
+          <textarea name="description" rows="2" maxlength="200" placeholder="How to do it, form cues, notes"></textarea>
+        </label>
+
         <button type="submit" class="pill" id="exercise-submit">Add exercise</button>
+        <button type="button" class="pill ghost hidden" id="exercise-remove">Remove exercise</button>
       </form>
 
       <form id="profile-form" class="hidden" autocomplete="off">
@@ -135,6 +148,7 @@
     </section>
   </div>
 
+  <div class="backdrop" id="backdrop"></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="app.js"></script>
 </body>

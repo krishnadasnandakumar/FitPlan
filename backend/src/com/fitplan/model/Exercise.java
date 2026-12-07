@@ -16,6 +16,9 @@ public abstract class Exercise {
     private final int id;            // FINAL: set once in constructor, never changes
     protected String name;           // PROTECTED: subclasses can access directly
     protected String intensity;      // "low", "medium" or "high"
+    private String description = ""; // optional: how to do it, cues, notes
+
+    public static final int MAX_DESCRIPTION = 200;
 
     // Main constructor
     public Exercise(String name, String intensity) {
@@ -80,6 +83,17 @@ public abstract class Exercise {
             throw new IllegalArgumentException("Intensity must be low, medium or high");
         }
         this.intensity = intensity;
+    }
+
+    public String getDescription() { return description; }
+
+    /** Optional text, so it is set with a setter instead of in every constructor. */
+    public void setDescription(String text) {
+        text = text == null ? "" : text.trim();
+        if (text.length() > MAX_DESCRIPTION) {
+            throw new IllegalArgumentException("Description is too long (max " + MAX_DESCRIPTION + " characters)");
+        }
+        this.description = text;
     }
 
     public static int getTotalCreated() { return totalCreated; }
