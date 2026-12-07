@@ -242,7 +242,10 @@ function drawTip() {
 
 // ===== Load everything and draw =====
 async function refresh() {
-  [workouts, profile] = await Promise.all([api("/api/workouts"), api("/api/profile")]);
+  // One after the other, not in parallel: on a first visit the first request creates
+  // this browser's user and its cookie, and the second one must already send that cookie.
+  profile = await api("/api/profile");
+  workouts = await api("/api/workouts");
   if (!workouts.some(w => w.id === selectedId)) selectedId = workouts.length ? workouts[0].id : null;
   // the exercise being edited was deleted -> leave edit mode
   if (editing && !workouts.some(w => w.id === editing.workoutId && w.exercises.some(e => e.id === editing.exerciseId))) stopEdit();

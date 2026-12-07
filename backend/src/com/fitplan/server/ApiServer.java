@@ -35,57 +35,60 @@ public class ApiServer {
     public void start() throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
 
-        // GET  /api/workouts -> list all workouts
-        // POST /api/workouts -> create a workout (name, weight)
-        server.createContext("/api/workouts", ex -> handle(ex, () -> {
+        // Every /api route works on the data of ONE user, found from the browser's cookie
+        // (see handle() and currentUser() below).
+
+        // GET  /api/workouts -> list this user's workouts
+        // POST /api/workouts -> create a workout (name)
+        server.createContext("/api/workouts", ex -> handle(ex, user -> {
             if ("POST".equals(ex.getRequestMethod())) {
                 Map<String, String> f = readForm(ex);
-                Workout w = service.createWorkout(f.get("name"));   // uses the profile's weight
+                Workout w = service.createWorkout(user, f.get("name"));   // uses the profile's weight
                 send(ex, 201, workoutJson(w));
             } else {
-                send(ex, 200, workoutsJson(service.getAllWorkouts()));
+                send(ex, 200, workoutsJson(user.getWorkouts()));
             }
         }));
 
         // GET  /api/profile -> the profile
         // POST /api/profile -> save it (name, age, gender, height, weight, goal)
-        server.createContext("/api/profile", ex -> handle(ex, () -> {
+        server.createContext("/api/profile", ex -> handle(ex, user -> {
             if ("POST".equals(ex.getRequestMethod())) {
                 Map<String, String> f = readForm(ex);
-                Profile p = service.updateProfile(new Profile(f.get("name"), toInt(f.get("age"), 0),
+                Profile p = service.updateProfile(user, new Profile(f.get("name"), toInt(f.get("age"), 0),
                         f.get("gender"), toDouble(f.get("height"), 0), toDouble(f.get("weight"), -1),
                         Goal.fromName(f.get("goal"))));
                 send(ex, 200, profileJson(p));
             } else {
-                send(ex, 200, profileJson(service.getProfile()));
+                send(ex, 200, profileJson(user.getProfile()));
             }
         }));
 
         // POST /api/workouts/delete -> delete a workout (id)
-        server.createContext("/api/workouts/delete", ex -> handle(ex, () -> {
-            service.deleteWorkout(toInt(readForm(ex).get("id"), -1));
+        server.createContext("/api/workouts/delete", ex -> handle(ex, user -> {
+            service.deleteWorkout(user, toInt(readForm(ex).get("id"), -1));
             send(ex, 200, "{\"ok\":true}");
         }));
 
         // POST /api/exercises -> add an exercise to a workout
-        server.createContext("/api/exercises", ex -> handle(ex, () -> {
+        server.createContext("/api/exercises", ex -> handle(ex, user -> {
             Map<String, String> f = readForm(ex);
-            service.addExercise(toInt(f.get("workoutId"), -1), exerciseFromForm(f));
+            service.addExercise(user, toInt(f.get("workoutId"), -1), exerciseFromForm(f));
             send(ex, 201, "{\"ok\":true}");
         }));
 
         // POST /api/exercises/update -> replace an exercise with an edited one (workoutId, exerciseId + fields)
-        server.createContext("/api/exercises/update", ex -> handle(ex, () -> {
+        server.createContext("/api/exercises/update", ex -> handle(ex, user -> {
             Map<String, String> f = readForm(ex);
-            service.updateExercise(toInt(f.get("workoutId"), -1), toInt(f.get("exerciseId"), -1),
+            service.updateExercise(user, toInt(f.get("workoutId"), -1), toInt(f.get("exerciseId"), -1),
                     exerciseFromForm(f));
             send(ex, 200, "{\"ok\":true}");
         }));
 
         // POST /api/exercises/delete -> remove an exercise (workoutId, exerciseId)
-        server.createContext("/api/exercises/delete", ex -> handle(ex, () -> {
+        server.createContext("/api/exercises/delete", ex -> handle(ex, user -> {
             Map<String, String> f = readForm(ex);
-            service.removeExercise(toInt(f.get("workoutId"), -1), toInt(f.get("exerciseId"), -1));
+            service.removeExercise(user, toInt(f.get("workoutId"), -1), toInt(f.get("exerciseId"), -1));
             send(ex, 200, "{\"ok\":true}");
         }));
 
@@ -106,18 +109,60 @@ public class ApiServer {
                 toDouble(f.get("weightLifted"), 0), f.get("style"), toInt(f.get("rounds"), 0));
     }
 
-    /** Small functional interface so each route can be written as a lambda. */
-    private interface Action { void run() throws Exception; }
+    /** Small functional interface so each route can be written as a lambda that gets the user. */
+    private interface Action { void run(User user) throws Exception; }
 
-    /** Runs a route and turns exceptions into JSON error messages for the frontend. */
+    private static final String COOKIE = "fitplan_user";
+
+    /**
+     * Runs a route for the user this browser belongs to, and turns exceptions
+     * into JSON error messages for the frontend.
+     */
     private void handle(HttpExchange ex, Action action) throws IOException {
         try {
-            action.run();
+            action.run(currentUser(ex));
         } catch (IllegalArgumentException e) {
             send(ex, 400, "{\"error\":" + q(e.getMessage()) + "}");
         } catch (Exception e) {
             send(ex, 500, "{\"error\":" + q("Server error: " + e.getMessage()) + "}");
         }
+    }
+
+    /**
+     * NO LOGIN: the browser keeps a random id in a cookie.
+     * - known id      -> that user's data
+     * - no / bad id   -> a new user with a new id, sent back in a Set-Cookie header
+     * - valid but unknown id (e.g. the server's data was reset) -> a new user with that same id
+     */
+    private User currentUser(HttpExchange ex) {
+        String id = readCookie(ex, COOKIE);
+        if (WorkoutService.isValidUserId(id)) {
+            User u = service.findUser(id);
+            return u != null ? u : service.createUser(id);
+        }
+        id = service.newUserId();
+        // HttpOnly: page scripts can't read it. Max-Age: kept for a year.
+        String cookie = COOKIE + "=" + id + "; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax";
+        if ("https".equals(ex.getRequestHeaders().getFirst("X-Forwarded-Proto"))) {
+            cookie += "; Secure";   // on Render the site is https, so only send it over https
+        }
+        ex.getResponseHeaders().add("Set-Cookie", cookie);
+        return service.createUser(id);
+    }
+
+    /** Finds one cookie in the "Cookie: a=1; b=2" request header, or null. */
+    private static String readCookie(HttpExchange ex, String name) {
+        List<String> headers = ex.getRequestHeaders().get("Cookie");
+        if (headers == null) return null;
+        for (String header : headers) {
+            for (String part : header.split(";")) {
+                String[] kv = part.trim().split("=", 2);
+                if (kv.length == 2 && kv[0].equals(name)) {
+                    return kv[1];
+                }
+            }
+        }
+        return null;
     }
 
     private void serveStatic(HttpExchange ex) throws IOException {

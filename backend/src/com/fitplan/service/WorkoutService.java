@@ -4,31 +4,42 @@ import com.fitplan.model.*;
 import com.fitplan.storage.WorkoutStore;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
+import java.security.SecureRandom;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
- * Business logic: stores workouts and creates exercises.
+ * Business logic: keeps every user's profile and workouts, and creates exercises.
  * The web server calls this class; this class never deals with HTTP.
  */
 public class WorkoutService {
 
     public static final int MAX_NAME_LENGTH = 60;
-
-    private final List<Workout> workouts = new ArrayList<Workout>();
-    private WorkoutStore store; // null = keep everything in memory only
-    private Profile profile;    // null until set (then getProfile() gives a default)
+    public static final int MAX_USERS = 500;
 
     /**
-     * Loads saved workouts from the store, then saves to it after every change.
-     * @return how many workouts were loaded
+     * id -> User. A LinkedHashMap in ACCESS ORDER keeps the most recently used
+     * user last; removeEldestEntry() drops the least recently used one once there
+     * are more than MAX_USERS, so the server's memory and save file stay small.
+     * (An ANONYMOUS INNER CLASS that overrides a method of LinkedHashMap.)
+     */
+    private final Map<String, User> users = new LinkedHashMap<String, User>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, User> eldest) {
+            return size() > MAX_USERS;
+        }
+    };
+
+    private final SecureRandom random = new SecureRandom();
+    private WorkoutStore store; // null = keep everything in memory only
+
+    /**
+     * Loads saved users from the store, then saves to it after every change.
+     * @return how many users were loaded
      */
     public int useStore(WorkoutStore store) throws IOException {
         int loaded = store.loadInto(this);   // load first, so loading doesn't trigger saves
-        if (profile == null && !workouts.isEmpty()) {
-            // older save file without a profile: keep the weight the workouts used
-            updateProfile(new Profile(workouts.get(0).getBodyWeightKg()));
-        }
         this.store = store;
         return loaded;
     }
@@ -37,39 +48,89 @@ public class WorkoutService {
     private void save() {
         if (store == null) return;
         try {
-            store.save(profile, workouts);
+            store.save(users.values());
         } catch (IOException e) {
             System.out.println("Could not save workouts: " + e.getMessage());
         }
     }
 
-    // ===================== profile =====================
+    // ===================== users =====================
 
-    public Profile getProfile() {
-        return profile != null ? profile : new Profile(Exercise.DEFAULT_BODY_WEIGHT);
+    /** A random id that can't be guessed: 16 random bytes as 32 hex characters. */
+    public String newUserId() {
+        byte[] bytes = new byte[16];
+        random.nextBytes(bytes);
+        StringBuilder sb = new StringBuilder();
+        for (byte b : bytes) {
+            sb.append(String.format("%02x", b));
+        }
+        return sb.toString();
     }
 
-    /** Replaces the profile. Every workout now uses the new body weight for its calories. */
-    public Profile updateProfile(Profile p) {
-        this.profile = p;
-        for (Workout w : workouts) {
-            w.setBodyWeightKg(p.getWeightKg());
+    public static boolean isValidUserId(String id) {
+        return id != null && id.matches("[0-9a-f]{32}");
+    }
+
+    public User findUser(String id) {
+        return users.get(id);
+    }
+
+    /** Used by the loader: an empty user with a known id. */
+    public User addUser(String id) {
+        User u = new User(id);
+        users.put(id, u);
+        return u;
+    }
+
+    /** A brand-new visitor: gets a sample workout so the page isn't empty. */
+    public User createUser(String id) {
+        User u = addUser(id);
+        addSampleWorkout(u);
+        save();
+        return u;
+    }
+
+    public Collection<User> getAllUsers() {
+        return users.values();
+    }
+
+    /** The sample workout every new user starts with. */
+    public void addSampleWorkout(User u) {
+        Workout fullBody = new Workout("Full Body Monday", u.getProfile().getWeightKg());
+
+        // Array of SUPERCLASS references holding SUBCLASS objects
+        Exercise[] sample = {
+                new Cardio("Treadmill Run", "medium", 20),
+                new Strength("Bench Press", "high", 4, 10, 50),
+                new Strength("Push-ups", 3, 15),                 // overloaded constructor
+                new HIIT("Burpee Circuit", 12, 6),
+                new Yoga("Cool-down Stretch", "Hatha", 15)
+        };
+        for (Exercise e : sample) {
+            fullBody.addExercise(e);
         }
+        u.getWorkouts().add(fullBody);
+    }
+
+    // ===================== profile =====================
+
+    public Profile updateProfile(User u, Profile p) {
+        u.setProfile(p);
         save();
         return p;
     }
 
     // ===================== workouts =====================
 
-    /** OVERLOADED: no weight given -> use the profile's body weight. */
-    public Workout createWorkout(String name) {
-        return createWorkout(name, getProfile().getWeightKg());
+    /** OVERLOADED: no weight given -> use the user's profile weight. */
+    public Workout createWorkout(User u, String name) {
+        return createWorkout(u, name, u.getProfile().getWeightKg());
     }
 
-    public Workout createWorkout(String name, double bodyWeightKg) {
+    public Workout createWorkout(User u, String name, double bodyWeightKg) {
         checkName(name, "Workout");
         Workout w = new Workout(name, bodyWeightKg);
-        workouts.add(w);
+        u.getWorkouts().add(w);
         save();
         return w;
     }
@@ -83,17 +144,8 @@ public class WorkoutService {
         }
     }
 
-    public Workout findWorkout(int id) {
-        for (Workout w : workouts) {
-            if (w.getId() == id) {
-                return w;
-            }
-        }
-        throw new IllegalArgumentException("No workout with id " + id);
-    }
-
-    public void deleteWorkout(int id) {
-        workouts.remove(findWorkout(id));
+    public void deleteWorkout(User u, int workoutId) {
+        u.getWorkouts().remove(u.findWorkout(workoutId));
         save();
     }
 
@@ -122,25 +174,21 @@ public class WorkoutService {
         }
     }
 
-    public Exercise addExercise(int workoutId, Exercise e) {
-        findWorkout(workoutId).addExercise(e);
+    public Exercise addExercise(User u, int workoutId, Exercise e) {
+        u.findWorkout(workoutId).addExercise(e);
         save();
         return e;
     }
 
     /** Edit = build a new exercise from the form and put it where the old one was. */
-    public Exercise updateExercise(int workoutId, int exerciseId, Exercise updated) {
-        findWorkout(workoutId).replaceExercise(exerciseId, updated);
+    public Exercise updateExercise(User u, int workoutId, int exerciseId, Exercise updated) {
+        u.findWorkout(workoutId).replaceExercise(exerciseId, updated);
         save();
         return updated;
     }
 
-    public void removeExercise(int workoutId, int exerciseId) {
-        findWorkout(workoutId).removeExercise(exerciseId);
+    public void removeExercise(User u, int workoutId, int exerciseId) {
+        u.findWorkout(workoutId).removeExercise(exerciseId);
         save();
-    }
-
-    public List<Workout> getAllWorkouts() {
-        return workouts;
     }
 }

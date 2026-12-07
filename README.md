@@ -1,6 +1,13 @@
-# FitPlan - Gym Workout Planner
+# FitPlan
 
-> Mini project for **Object Oriented Programming with Java** (Semester 3)
+**A gym workout planner built in pure Java.** Plan workouts, log exercises and see the calories burned
+and time spent, worked out for your own body weight.
+
+[![Live demo](https://img.shields.io/badge/live%20demo-fitplan--krlr.onrender.com-ff6b35)](https://fitplan-krlr.onrender.com)
+![Java 8+](https://img.shields.io/badge/Java-8%2B-1d1d1d)
+![No dependencies](https://img.shields.io/badge/dependencies-none-1d1d1d)
+
+> Mini project for **Object Oriented Programming with Java**, Semester 3
 
 | Name | USN |
 |---|---|
@@ -9,114 +16,184 @@
 
 ![FitPlan screenshot](docs/screenshot.png)
 
-A full-stack web app where you create gym workouts, add exercises (Cardio, HIIT, Strength, Yoga),
-and instantly see **total calories burned** and **total duration**, with a bar showing how the
-calories split across exercise types. Any exercise can be edited after it is added, and every
-workout is saved to a text file, so nothing is lost when the server restarts.
+---
 
-A **profile** holds your name, age, gender, height, weight and goal (hypertrophy, strength training,
-fat loss, muscle gain or general fitness). It shows your BMI and a training tip for the goal, and
-every workout's calories are worked out with the profile's body weight.
-
-The page has three panels: your profile and workouts on the left, the selected workout in the
-middle (its cover is drawn from how its calories split across exercise types), and the
-add / edit / profile forms on the right.
-
-- **Backend:** pure Java, using Java's built-in `com.sun.net.httpserver` (no libraries, no database:
-  workouts are saved to `backend/data/workouts.txt`)
-- **Frontend:** HTML + CSS + JavaScript, talks to the Java backend through a small REST API
-
-## How to run
-Requires JDK 8 or newer (`java -version` in a terminal should work).
-
-- **Windows:** double-click `run.bat`
-- **Mac/Linux:** run `./run.sh`
-
-Then open **http://localhost:8080** in your browser. The console also prints a sample workout.
-
-Manual way:
-```
-cd backend
-javac -d out src/com/fitplan/*.java src/com/fitplan/*/*.java
-java -cp out com.fitplan.Main
-```
-
-### Deployment
-The app is deployed on [Render](https://render.com) using the included `Dockerfile`.
-Every push to the `main` branch automatically redeploys the live site.
-The server reads the `PORT` environment variable that Render provides.
-On Render's free plan the disk is reset on every redeploy, so saved workouts last until the next deploy.
+## Contents
+1. [Features](#features)
+2. [Getting started](#getting-started)
+3. [How it works](#how-it-works)
+4. [Project structure](#project-structure)
+5. [Class design](#class-design)
+6. [OOP concepts: where to find each one](#oop-concepts-where-to-find-each-one)
+7. [Calorie model](#calorie-model)
+8. [REST API](#rest-api)
+9. [Data storage](#data-storage)
+10. [Deployment](#deployment)
+11. [Known limitations](#known-limitations)
+12. [File-by-file guide](#file-by-file-guide)
 
 ---
 
-## Project structure (5 packages)
-```
-backend/src/com/fitplan/
-├── Main.java                    entry point: sample data + starts server
-├── interfaces/                  PACKAGE com.fitplan.interfaces
-│   ├── Timed.java               exercises measured by time
-│   └── RepBased.java            exercises measured by sets x reps
-├── model/                       PACKAGE com.fitplan.model
-│   ├── Exercise.java            ABSTRACT superclass
-│   ├── Cardio.java              extends Exercise implements Timed
-│   ├── HIIT.java                extends Cardio  (multilevel inheritance)
-│   ├── Strength.java            extends Exercise implements RepBased
-│   ├── Yoga.java                extends Exercise implements Timed
-│   ├── Workout.java             holds a list of Exercises, computes totals
-│   ├── Profile.java             the user: weight, height, age, gender, goal, BMI
-│   └── Goal.java                ENUM of training goals, each with a label and a tip
-├── service/WorkoutService.java  PACKAGE com.fitplan.service - business logic
-├── storage/WorkoutStore.java    PACKAGE com.fitplan.storage - saves/loads workouts (text file)
-└── server/ApiServer.java        PACKAGE com.fitplan.server - web server / REST API
-frontend/
-├── index.html                   page layout + forms
-├── style.css                    styling
-└── app.js                       calls the Java API, draws the page
+## Features
+
+- **Workouts and exercises.** Create workouts and fill them with four kinds of exercise: Cardio,
+  HIIT, Strength and Yoga. Every exercise can be edited or removed later.
+- **Live totals.** Each workout shows its total calories and minutes, plus a bar showing how the
+  calories split across exercise types.
+- **Personal profile.** Name, age, gender, height, weight and a training goal (hypertrophy,
+  strength training, fat loss, muscle gain or general fitness). The profile shows your BMI and a
+  tip for your goal, and every calorie figure uses the profile's body weight.
+- **Separate data for each visitor, no login.** Each browser gets its own profile and workouts,
+  kept apart on the server through a cookie.
+- **Saved between restarts.** All data is written to a plain text file after every change and
+  loaded again at startup.
+- **Input validation.** Every value is checked in the Java constructors, and the browser shows a
+  clear message instead of an error page.
+- **Responsive layout.** Three panels on desktop (library, workout, editor) that stack into one
+  column on a phone.
+
+**Technology:** Java's built-in `com.sun.net.httpserver` for the backend (no frameworks, no
+libraries, no database), and plain HTML, CSS and JavaScript for the frontend.
+
+---
+
+## Getting started
+
+**Requirements:** JDK 8 or newer (`java -version` should work in a terminal).
+
+| Platform | Command |
+|---|---|
+| Windows | double-click `run.bat` |
+| macOS / Linux | `./run.sh` |
+
+Then open **http://localhost:8080**.
+
+To compile and run by hand:
+```bash
+cd backend
+javac -d out src/com/fitplan/*.java src/com/fitplan/*/*.java
+java -cp out com.fitplan.Main          # optional: add a port, e.g. 8081
 ```
 
-## Class diagram
+On startup the console prints a sample workout, a quick demo of method overriding (each exercise
+type prints and calculates differently).
+
+---
+
+## How it works
+
 ```
-     <<interface>> Timed            <<interface>> RepBased
-       /            \                        |
-      /     Exercise (abstract)              |
-     /     /        |         \              |
-  Cardio ----+    Yoga ------+ Strength -----+
-    |
-   HIIT                    Workout  --has many-->  Exercise
+ Browser (index.html + app.js)                    Java backend
+ ─────────────────────────────                    ────────────────────────────────────────────
+  form submit ── fetch POST /api/exercises ──►    ApiServer      reads the form + the user cookie
+                                                     │
+                                                     ▼
+                                                  WorkoutService  createExercise(): factory method
+                                                     │            builds Cardio / HIIT / Strength / Yoga
+                                                     ▼
+                                                  User ─► Workout.addExercise(Exercise e)
+                                                     │
+                                                     ▼
+                                                  WorkoutStore    saves everything to data/workouts.txt
+  redraws the page ◄── JSON ── GET /api/workouts ── Workout.getTotalCalories()  (polymorphism)
 ```
+
+1. The user fills in the add-exercise form; `app.js` sends it with `fetch` as form data.
+2. `ApiServer` finds the user from the browser's cookie and passes the form to `WorkoutService`.
+3. The factory method's `switch` creates the right subclass (for example `new Yoga(...)`) and
+   returns it as an `Exercise` (upcasting).
+4. The exercise is added to that user's `Workout`, and `WorkoutStore` saves the file.
+5. `app.js` asks for the workouts again. `getTotalCalories()` loops over the exercises and calls
+   `caloriesBurned()` on each one, and each subclass's own version runs (runtime polymorphism).
+6. The JSON comes back and `app.js` redraws the three panels.
+
+### Users without a login
+On a browser's first request the server creates a `User` with a random 32-character id and sends
+the id back in a cookie (`fitplan_user`, `HttpOnly`, kept for a year). Every later request carries
+that cookie, and every route only works on that user's own profile and workouts. A browser that
+asks for another user's workout gets `No workout with id ...`, because `User.findWorkout()` only
+searches its own list.
+
+---
+
+## Project structure
+
+```
+backend/src/com/fitplan/
+├── Main.java                    entry point: loads data, prints a demo, starts the server
+├── interfaces/                  package com.fitplan.interfaces
+│   ├── Timed.java               exercises measured by time
+│   └── RepBased.java            exercises measured by sets x reps
+├── model/                       package com.fitplan.model
+│   ├── Exercise.java            abstract superclass of every exercise
+│   ├── Cardio.java              extends Exercise implements Timed
+│   ├── HIIT.java                extends Cardio (multilevel inheritance)
+│   ├── Strength.java            extends Exercise implements RepBased
+│   ├── Yoga.java                extends Exercise implements Timed
+│   ├── Workout.java             a list of exercises; computes the totals
+│   ├── Profile.java             immutable: weight, height, age, gender, goal, BMI
+│   ├── Goal.java                enum of training goals, each with a label and a tip
+│   └── User.java                one visitor: a Profile and a list of Workouts
+├── service/WorkoutService.java  package com.fitplan.service: business logic, users
+├── storage/WorkoutStore.java    package com.fitplan.storage: saves and loads the text file
+└── server/ApiServer.java        package com.fitplan.server: web server and REST API
+frontend/
+├── index.html                   page structure and forms
+├── style.css                    styling
+└── app.js                       calls the API and draws the page
+Dockerfile                       container build used for deployment
+run.sh / run.bat                 compile and run in one step
+```
+
+---
+
+## Class design
+
+```
+Exercise (abstract)
+├── Cardio        implements Timed
+│   └── HIIT      inherits Timed from Cardio
+├── Strength      implements RepBased
+└── Yoga          implements Timed
+
+User ──has a──► Profile ──has a──► Goal (enum)
+User ──has many──► Workout ──has many──► Exercise
+```
+
 - `Cardio` and `Yoga` are **Timed** (measured in minutes).
-- `Strength` is **RepBased** (sets x reps). Its duration is *calculated* from reps + rest time.
-- `HIIT` inherits from `Cardio`, so it is Timed too (inherited interface).
+- `Strength` is **RepBased** (sets x reps). Its duration is *calculated* from the reps and rest time.
+- `HIIT` extends `Cardio`, so it is also Timed (the interface is inherited).
+- `User`, `Profile` and `Workout` are joined by **composition** ("has a"), not inheritance.
 
 ---
 
 ## OOP concepts: where to find each one
 
-### Module 1 - Overview of Java
+### Module 1: Overview of Java
 | Concept | Where |
 |---|---|
 | `main` method, classes | `Main.java` |
-| Data types, operators | calorie formulas in `Cardio`, `Strength`, `Yoga` |
-| Arrays | `Exercise[] sample` in `Main.java` |
-| Loops (`for`, for-each) | `Workout.getTotalCalories()`, `Workout.removeExercise()` |
+| Data types, operators | calorie formulas in `Cardio`, `Strength`, `Yoga`; BMI in `Profile.getBmi()` |
+| Arrays | `Exercise[] sample` in `WorkoutService.addSampleWorkout()`; `Yoga.STYLES` |
+| Loops (`for`, for-each) | `Workout.getTotalCalories()`, `Workout.removeExercise()`, `User.findWorkout()` |
 | `if/else`, `switch`, ternary `?:` | `Exercise.intensityFactor()`, `Yoga.getMet()`, `WorkoutService.createExercise()`, `Strength.getDetails()` |
 
-### Module 2 - Classes and Methods
+### Module 2: Classes and Methods
 | Concept | Where |
 |---|---|
-| Class & object | every model class; `new Cardio(...)` in `Main` |
+| Class and object | every model class; `new Cardio(...)` in `WorkoutService` |
 | Constructors | every model class |
 | Constructor overloading + `this(...)` | `Exercise(name)` calls `Exercise(name, intensity)`; `Strength(name, sets, reps)`; `Workout(name)`; `Profile(weightKg)` |
 | `this` keyword | `this.name = name` in constructors |
-| Method overloading | `Exercise.caloriesBurned()` vs `caloriesBurned(double bodyWeightKg)` |
-| Encapsulation | `private` fields + getters; validation in `setIntensity()`, `Workout` and `Profile` constructors |
-| Immutable class | `Profile`: all fields `final`, no setters; saving a profile makes a new object |
+| Method overloading | `Exercise.caloriesBurned()` / `caloriesBurned(double)`; `WorkoutService.createWorkout(user, name)` / `createWorkout(user, name, weight)` |
+| Encapsulation | `private` fields with getters; validation in `setIntensity()` and in the `Workout` and `Profile` constructors |
+| Immutable class | `Profile`: all fields `final`, no setters; saving a profile creates a new object |
 | Access modifiers | `public`, `private`, `protected` (`name`, `metFormula()`) |
-| `static` variables & methods | `Exercise.nextId`, `totalCreated`, `getTotalCreated()`, `DEFAULT_BODY_WEIGHT` |
-| `final` variables | `private final int id`, constants like `SECONDS_PER_REP` |
-| Returning objects / passing objects | `WorkoutService.createExercise()` returns an `Exercise`; `Workout.addExercise(Exercise e)` |
+| `static` variables and methods | `Exercise.nextId`, `getTotalCreated()`, `DEFAULT_BODY_WEIGHT`, `WorkoutService.isValidUserId()` |
+| `final` variables | `private final int id`, constants such as `SECONDS_PER_REP`, `MAX_USERS` |
+| Passing and returning objects | `createExercise()` returns an `Exercise`; `Workout.addExercise(Exercise e)`; service methods take a `User` |
 
-### Module 3 - Inheritance
+### Module 3: Inheritance
 | Concept | Where |
 |---|---|
 | Single inheritance (`extends`) | `Cardio`, `Strength`, `Yoga` extend `Exercise` |
@@ -124,105 +201,158 @@ frontend/
 | `super(...)` constructor call | first line of every subclass constructor |
 | `super.method()` | `HIIT.caloriesBurned()` calls `super.caloriesBurned()`; `HIIT.getDetails()` |
 | Method overriding (`@Override`) | `caloriesBurned()`, `getDurationMinutes()`, `getType()`, `getDetails()`, `toString()` |
-| Abstract class & abstract methods | `Exercise` (`caloriesBurned`, `getDurationMinutes`, `getType`, `getDetails`) |
-| `final` method (cannot override) | `Exercise.getId()` |
-| Runtime polymorphism / dynamic method dispatch | `Workout.getTotalCalories()` calls `e.caloriesBurned()` on each `Exercise` and the subclass version runs |
-| Upcasting (superclass reference -> subclass object) | `Exercise[] sample = { new Cardio(...), ... }`; return type of `createExercise()` |
-| `Object` class / `toString()` | `Exercise.toString()` overrides `Object.toString()` |
+| Abstract class and abstract methods | `Exercise` (`caloriesBurned`, `getDurationMinutes`, `getType`, `getDetails`) |
+| `final` method | `Exercise.getId()` cannot be overridden |
+| Runtime polymorphism | `Workout.getTotalCalories()` calls `e.caloriesBurned()`; the subclass version runs |
+| Upcasting | `Exercise[] sample = { new Cardio(...), ... }`; the return type of `createExercise()` |
+| `Object` class / `toString()` | `Exercise.toString()` and `Profile.toString()` override `Object.toString()` |
+| Composition ("has a") | `User` has a `Profile` and a list of `Workout`s; `Workout` has a list of `Exercise`s |
 
-### Module 3 - Packages and Interfaces
+### Module 3: Packages and Interfaces
 | Concept | Where |
 |---|---|
 | Packages | `com.fitplan.model`, `.interfaces`, `.service`, `.storage`, `.server` |
 | `import` | top of every file, e.g. `import com.fitplan.interfaces.Timed;` |
 | Defining an interface | `Timed`, `RepBased` |
 | Implementing an interface | `Cardio implements Timed`, `Strength implements RepBased` |
-| `extends` + `implements` together | `class Cardio extends Exercise implements Timed` |
+| `extends` and `implements` together | `class Cardio extends Exercise implements Timed` |
 | Interface constant | `Timed.MAX_MINUTES` |
 | Default method | `Timed.formatDuration()`, `RepBased.getTotalReps()` |
-| Static interface method | `Timed.isValidMinutes()` (used in `Cardio`/`Yoga` constructors) |
+| Static interface method | `Timed.isValidMinutes()` (used in the `Cardio` and `Yoga` constructors) |
 | `instanceof` with an interface | `Workout.getTimedCount()` |
-| Exception handling | constructors throw `IllegalArgumentException`; `ApiServer.handle()` catches it and sends the error to the browser |
 | Downcasting after `instanceof` | `WorkoutStore.toLine()`: `(HIIT) e`, `(Strength) e` to reach subclass getters |
+| Exception handling | constructors throw `IllegalArgumentException`; `ApiServer.handle()` catches it and sends the message to the browser |
 
-### Extra - File handling and more
+### Beyond the syllabus
 | Concept | Where |
 |---|---|
-| Writing a file (`PrintWriter`) | `WorkoutStore.save()` |
-| Reading a file (`BufferedReader`) | `WorkoutStore.loadInto()` |
+| File writing (`PrintWriter`) and reading (`BufferedReader`) | `WorkoutStore.save()`, `WorkoutStore.loadInto()` |
 | try-with-resources | both of the above: the file is closed automatically |
 | Checked exceptions (`throws IOException`) | `WorkoutStore.save()`, caught in `WorkoutService.save()` |
-| Catching an exception and carrying on | `loadInto()` skips a broken line instead of failing the whole load |
-| Varargs (`Object... parts`) | `WorkoutStore.join()` |
-| `enum` with fields and a constructor | `Goal` (`HYPERTROPHY("Hypertrophy", tip)`), `Goal.valueOf()` in `Goal.fromName()` |
-| Static array + loop | `Yoga.STYLES`, `Yoga.isValidStyle()` |
+| Recovering from an exception | `loadInto()` skips a broken line instead of failing the whole load |
+| `enum` with fields and a constructor | `Goal`: `HYPERTROPHY("Hypertrophy", tip)`; `Goal.valueOf()` in `Goal.fromName()` |
+| Collections: `ArrayList`, `HashMap`, `LinkedHashMap` | workout lists, form data, the user map in `WorkoutService` |
+| Anonymous inner class | the `LinkedHashMap` in `WorkoutService` overrides `removeEldestEntry()` to keep at most 500 users |
+| Lambdas and a functional interface | each route in `ApiServer` is a lambda for its `Action` interface |
+| Varargs | `WorkoutStore.join(Object... parts)` |
 
 ---
 
-## How the calories are calculated (method overriding)
-Standard fitness formula: **calories = MET x body weight (kg) x time (hours)**, from `Exercise.metFormula()`.
-Each subclass overrides `caloriesBurned()` with its own MET value:
+## Calorie model
+
+All calories come from the standard formula **calories = MET x body weight (kg) x time (hours)**
+(`Exercise.metFormula()`). Each subclass overrides `caloriesBurned()` with its own MET value:
 
 | Class | Formula |
 |---|---|
-| Cardio | MET 8 x intensity factor (low 0.8 / medium 1.0 / high 1.25) |
-| HIIT | Cardio's result (via `super`) x 1.15 afterburn bonus |
-| Strength | MET 5 x intensity factor + (total reps x kg lifted x 0.002) |
+| Cardio | MET 8 x intensity factor (low 0.8, medium 1.0, high 1.25) |
+| HIIT | Cardio's result (through `super`) x 1.15 afterburn bonus |
+| Strength | MET 5 x intensity factor, plus total reps x kg lifted x 0.002 |
 | Yoga | MET by style: Hatha 2.5, Vinyasa 3.0, Power 4.0 |
 
-Strength duration = (total reps x 4 sec + 60 sec rest per set), converted to minutes.
+Strength duration is calculated as total reps x 4 s plus 60 s of rest per set, rounded to minutes.
+BMI is weight (kg) / height (m)², with the usual categories (under 18.5, 18.5-25, 25-30, 30+).
 
-Input limits (checked in the constructors, shown as a message in the browser):
-minutes 1-180, HIIT rounds 1-50, sets 1-20, reps 1-100, weight lifted 0-500 kg,
-body weight 20-300 kg, height 100-250 cm, age 10-100, names up to 60 characters, Yoga style Hatha / Vinyasa / Power.
+**Input limits** (checked in the constructors and reported in the browser):
+
+| Field | Allowed |
+|---|---|
+| Minutes | 1-180 |
+| HIIT rounds | 1-50 |
+| Sets / reps | 1-20 / 1-100 |
+| Weight lifted | 0-500 kg (0 = bodyweight exercise) |
+| Body weight | 20-300 kg |
+| Height / age | 100-250 cm / 10-100 (both optional) |
+| Names | up to 60 characters (profile name up to 40) |
+| Yoga style | Hatha, Vinyasa or Power |
 
 ---
 
-## How the full stack works (explain this flow)
-1. User fills the **add exercise** form in the right panel (`index.html`).
-2. `app.js` sends it to the backend: `POST /api/exercises` with form data.
-3. `ApiServer` reads the form and calls `WorkoutService.createExercise(...)`.
-4. The factory `switch` creates the right subclass (e.g. `new Yoga(...)`), stored as an `Exercise`.
-5. It is added to the `Workout`'s `ArrayList<Exercise>`.
-6. `app.js` calls `GET /api/workouts`. `ApiServer` calls `getTotalCalories()` / `getTotalMinutes()`
-   (polymorphism) and sends back JSON.
-7. `app.js` redraws the cards and table.
+## REST API
 
-### REST API
-| Method | URL | What it does |
+All routes act on the current user, identified by the `fitplan_user` cookie (created automatically).
+POST bodies are standard form data (`application/x-www-form-urlencoded`); responses are JSON, and
+errors come back as `{"error": "..."}` with status 400.
+
+| Method | Path | Description |
 |---|---|---|
-| GET | `/api/workouts` | list all workouts with exercises and totals |
-| POST | `/api/workouts` | create workout (`name`); it uses the profile's weight |
 | GET | `/api/profile` | the profile, with BMI and the goal's tip |
-| POST | `/api/profile` | save the profile (`name`, `age`, `gender`, `height`, `weight`, `goal`) |
-| POST | `/api/workouts/delete` | delete workout (`id`) |
-| POST | `/api/exercises` | add exercise (`workoutId`, `type`, `name`, + type-specific fields) |
-| POST | `/api/exercises/update` | edit exercise (`workoutId`, `exerciseId`, + the same fields as adding) |
-| POST | `/api/exercises/delete` | remove exercise (`workoutId`, `exerciseId`) |
+| POST | `/api/profile` | save the profile: `name`, `age`, `gender`, `height`, `weight`, `goal` |
+| GET | `/api/workouts` | all workouts, with exercises and totals |
+| POST | `/api/workouts` | create a workout: `name` (uses the profile's weight) |
+| POST | `/api/workouts/delete` | delete a workout: `id` |
+| POST | `/api/exercises` | add an exercise: `workoutId`, `type`, `name` + the fields for that type |
+| POST | `/api/exercises/update` | edit an exercise: `workoutId`, `exerciseId` + the same fields |
+| POST | `/api/exercises/delete` | remove an exercise: `workoutId`, `exerciseId` |
+
+Fields by exercise type: cardio `intensity`, `minutes`; hiit `minutes`, `rounds`;
+strength `intensity`, `sets`, `reps`, `weightLifted`; yoga `style`, `minutes`.
 
 ---
 
-## File-by-file explanation (for the presentation)
-- **Exercise.java**: the blueprint every exercise follows. Abstract, so you can't create a plain
-  "Exercise". It forces subclasses to say how they burn calories and how long they take.
-  It holds shared things: id (auto-numbered with a static counter), name, intensity, the MET formula.
-- **Cardio / Yoga**: time-based exercises, so they implement `Timed` and provide `getMinutes()`.
-  They get `formatDuration()` free from the interface's default method.
-- **HIIT**: a special Cardio. Reuses Cardio's calorie formula with `super` and adds 15%.
-- **Strength**: rep-based, implements `RepBased`. It has 2 constructors: weighted and bodyweight.
+## Data storage
+
+Everything is saved to `backend/data/workouts.txt` after every change, one record per line. Text
+is URL-encoded so a `|` in a name cannot break the format:
+
+```
+user|a0e13ecae817aeeb603af26a769f2442
+profile|Krish|19|male|178.0|70.4|HYPERTROPHY
+workout|Full+Body+Monday|70.4
+cardio|Treadmill+Run|medium|20
+strength|Bench+Press|high|4|10|50.0
+```
+
+Profile and workout lines belong to the user line above them, and exercise lines to the workout
+line above them. The file is written to a temporary file first and then swapped in, so a crash in
+the middle of a save cannot leave a half-written file. When loading, a broken line is skipped with
+a warning on the console.
+
+---
+
+## Deployment
+
+The live site runs on [Render](https://render.com) from the included `Dockerfile`, and every push
+to `main` redeploys it automatically. The server reads the `PORT` environment variable that Render
+sets, and marks its cookie `Secure` when the request came in over HTTPS.
+
+---
+
+## Known limitations
+
+- **Data on the free hosting plan is temporary.** Render's free plan resets the disk on every
+  deploy, so the live site starts empty after each push. Locally the data stays until you delete
+  `backend/data/`.
+- **Data belongs to the browser, not the person.** Without a login, another browser or device, or
+  clearing cookies, means starting fresh.
+- **At most 500 users are kept.** When a new one arrives, the least recently active user is
+  removed. This keeps the file small, but a burst of new visitors could push older users out.
+
+---
+
+## File-by-file guide
+
+- **Exercise.java**: the blueprint every exercise follows. It is abstract, so a plain "Exercise"
+  cannot be created; it makes every subclass say how it burns calories and how long it takes. It
+  holds what all exercises share: an id from a static counter, the name, the intensity and the MET
+  formula.
+- **Cardio / Yoga**: time-based exercises. They implement `Timed`, provide `getMinutes()`, and get
+  `formatDuration()` for free from the interface's default method.
+- **HIIT**: a special kind of Cardio. It reuses Cardio's calorie formula through `super` and adds 15%.
+- **Strength**: rep-based, implementing `RepBased`. It has two constructors, for weighted and
+  bodyweight exercises.
+- **Workout**: a list of exercises. Its totals loop over the list without knowing which subclass
+  each item is; that is polymorphism.
 - **Profile / Goal**: who is training. `Profile` checks every value in its constructor and works
-  out the BMI; `Goal` is an enum, so the goal can only be one of the five fixed values.
-  Changing the profile weight updates the weight of every workout.
-- **Workout**: a list of exercises. The totals loop over the list without knowing which
-  subclass each item is. That is polymorphism.
-- **WorkoutService**: stores workouts, creates the correct exercise subclass (factory method),
-  and saves to the file after every change. Editing builds a new exercise and puts it in the old one's place.
-- **WorkoutStore**: turns each workout and exercise into one line of text and back.
-  It uses `instanceof` to find each exercise's real class, so it knows which fields to write.
-- **ApiServer**: the bridge between browser and Java. Each URL is mapped to a service method,
-  and results are converted to JSON text.
-- **Main**: loads the saved workouts (or creates a sample one on the first run), prints them
-  (console demo of overriding), starts the server.
-- **app.js**: sends form data with `fetch`, receives JSON, and draws the three panels: the workout
-  list, the selected workout (cover, calorie bar, exercise list) and the forms on the right.
-  The edit button fills the exercise form with that exercise's values and switches it into edit mode.
+  out the BMI; `Goal` is an enum, so a goal can only be one of five fixed values.
+- **User**: one visitor, holding a `Profile` and a list of `Workout`s. Changing the profile weight
+  updates every workout's weight, and `findWorkout()` only searches the user's own workouts.
+- **WorkoutService**: the business logic. It keeps all users in a map, creates the right exercise
+  subclass (factory method), gives new users a sample workout, and saves after every change.
+- **WorkoutStore**: turns users, workouts and exercises into lines of text and back. It uses
+  `instanceof` to find each exercise's real class, so it knows which fields to write.
+- **ApiServer**: the bridge between the browser and Java. It finds the user from the cookie, maps
+  each URL to a service method, and converts the results to JSON.
+- **Main**: loads the saved data, prints a sample workout to the console, and starts the server.
+- **app.js**: sends form data with `fetch`, receives JSON and draws the three panels: the workout
+  library, the selected workout (cover, calorie bar, exercise list) and the forms on the right.

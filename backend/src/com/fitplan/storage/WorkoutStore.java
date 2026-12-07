@@ -8,7 +8,7 @@ import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
-import java.util.List;
+import java.util.Collection;
 
 /**
  * Saves workouts to a plain text file and loads them back, so nothing is lost
@@ -18,13 +18,15 @@ import java.util.List;
  * checked exceptions (IOException), instanceof + downcasting.
  *
  * File format, one record per line (text is URL-encoded so "|" can't break it):
+ *   user|3f9c0a...  (32 hex characters, the id kept in the browser's cookie)
  *   profile|Krish|19|male|178.0|72.0|HYPERTROPHY
  *   workout|Full+Body+Monday|72.0
  *   cardio|Treadmill+Run|medium|20
  *   hiit|Burpee+Circuit|12|6
  *   strength|Bench+Press|high|4|10|50.0
  *   yoga|Cool-down+Stretch|Hatha|15
- * Exercise lines belong to the workout line above them.
+ * Profile and workout lines belong to the user line above them,
+ * exercise lines to the workout line above them.
  */
 public class WorkoutStore {
 
@@ -39,7 +41,7 @@ public class WorkoutStore {
 
     // ===================== SAVE =====================
 
-    public void save(Profile profile, List<Workout> workouts) throws IOException {
+    public void save(Collection<User> users) throws IOException {
         File dir = file.getAbsoluteFile().getParentFile();
         if (dir != null && !dir.isDirectory() && !dir.mkdirs()) {
             throw new IOException("Cannot create folder " + dir);
@@ -49,14 +51,16 @@ public class WorkoutStore {
         File tmp = new File(file.getPath() + ".tmp");
         try (PrintWriter out = new PrintWriter(new OutputStreamWriter(new FileOutputStream(tmp), "UTF-8"))) {
             out.println("# FitPlan saved workouts");
-            if (profile != null) {
-                out.println(join("profile", enc(profile.getName()), profile.getAge(), profile.getGender(),
-                        profile.getHeightCm(), profile.getWeightKg(), profile.getGoal().name()));
-            }
-            for (Workout w : workouts) {
-                out.println(join("workout", enc(w.getName()), String.valueOf(w.getBodyWeightKg())));
-                for (Exercise e : w.getExercises()) {
-                    out.println(toLine(e));
+            for (User u : users) {
+                Profile p = u.getProfile();
+                out.println(join("user", u.getId()));
+                out.println(join("profile", enc(p.getName()), p.getAge(), p.getGender(),
+                        p.getHeightCm(), p.getWeightKg(), p.getGoal().name()));
+                for (Workout w : u.getWorkouts()) {
+                    out.println(join("workout", enc(w.getName()), String.valueOf(w.getBodyWeightKg())));
+                    for (Exercise e : w.getExercises()) {
+                        out.println(toLine(e));
+                    }
                 }
             }
         }
@@ -89,15 +93,16 @@ public class WorkoutStore {
     // ===================== LOAD =====================
 
     /**
-     * Reads the file and rebuilds every workout through the service.
+     * Reads the file and rebuilds every user and workout through the service.
      * A broken line is skipped with a warning instead of stopping the whole load.
-     * @return how many workouts were loaded (0 if there is no file yet)
+     * @return how many users were loaded (0 if there is no file yet)
      */
     public int loadInto(WorkoutService service) throws IOException {
         if (!file.isFile()) {
             return 0;
         }
         int count = 0;
+        User user = null;
         Workout current = null;
         int lineNo = 0;
         try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(file), "UTF-8"))) {
@@ -108,12 +113,20 @@ public class WorkoutStore {
                 if (line.isEmpty() || line.startsWith("#")) continue;
                 String[] p = line.split("\\|");
                 try {
-                    if (p[0].equals("profile")) {
-                        service.updateProfile(new Profile(dec(p[1]), Integer.parseInt(p[2]), p[3],
+                    if (p[0].equals("user")) {
+                        if (!WorkoutService.isValidUserId(p[1])) {
+                            throw new IllegalArgumentException("bad user id");
+                        }
+                        user = service.addUser(p[1]);
+                        current = null;
+                        count++;
+                    } else if (user == null) {
+                        throw new IllegalArgumentException("line before any user (older save file?)");
+                    } else if (p[0].equals("profile")) {
+                        user.setProfile(new Profile(dec(p[1]), Integer.parseInt(p[2]), p[3],
                                 Double.parseDouble(p[4]), Double.parseDouble(p[5]), Goal.fromName(p[6])));
                     } else if (p[0].equals("workout")) {
-                        current = service.createWorkout(dec(p[1]), Double.parseDouble(p[2]));
-                        count++;
+                        current = service.createWorkout(user, dec(p[1]), Double.parseDouble(p[2]));
                     } else if (current == null) {
                         throw new IllegalArgumentException("exercise before any workout");
                     } else {

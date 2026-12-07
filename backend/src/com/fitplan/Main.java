@@ -9,46 +9,23 @@ import java.io.File;
 
 /**
  * ENTRY POINT of the program.
- * 1. Loads saved workouts from data/workouts.txt (or creates a sample workout
- *    on the very first run) and prints them to the console (pure OOP demo).
- * 2. Starts the web server so the frontend can use it.
+ * 1. Loads every user's saved profile and workouts from data/workouts.txt.
+ * 2. Prints a sample workout to the console (pure OOP demo).
+ * 3. Starts the web server so the frontend can use it.
  */
 public class Main {
     public static void main(String[] args) throws Exception {
         WorkoutService service = new WorkoutService();
         WorkoutStore store = new WorkoutStore(new File("data", "workouts.txt"));
         int loaded = service.useStore(store);   // also saves after every change from now on
+        System.out.println("Loaded " + loaded + " user(s) from " + store.getFile().getAbsolutePath() + "\n");
 
-        if (loaded > 0) {
-            System.out.println("Loaded " + loaded + " workout(s) from " + store.getFile().getAbsolutePath());
-            System.out.println(service.getProfile() + "\n");
-            for (Workout w : service.getAllWorkouts()) {
-                printWorkout(w);
-            }
-        } else {
-            createSample(service);
-        }
+        // Console demo: a throwaway user (not stored) with the sample workout every new user gets
+        User demo = new User("demo");
+        service.addSampleWorkout(demo);
+        printWorkout(demo.getWorkouts().get(0));
+
         startServer(service, args);
-    }
-
-    /** Sample workout so the app isn't empty on first run. */
-    private static void createSample(WorkoutService service) {
-        service.updateProfile(new Profile(72));   // only a weight until the user fills in the rest
-        Workout fullBody = service.createWorkout("Full Body Monday");
-
-        // Array of SUPERCLASS references holding SUBCLASS objects
-        Exercise[] sample = {
-                new Cardio("Treadmill Run", "medium", 20),
-                new Strength("Bench Press", "high", 4, 10, 50),
-                new Strength("Push-ups", 3, 15),                 // overloaded constructor
-                new HIIT("Burpee Circuit", 12, 6),
-                new Yoga("Cool-down Stretch", "Hatha", 15)
-        };
-
-        for (Exercise e : sample) {
-            service.addExercise(fullBody.getId(), e);
-        }
-        printWorkout(fullBody);
     }
 
     private static void printWorkout(Workout w) {
