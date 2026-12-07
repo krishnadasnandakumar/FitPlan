@@ -254,3 +254,21 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-app
   .track .t-sub { white-space: normal; }
   .actions { gap: 12px; }
 }
+
+/* ---------- profile switcher (row of avatars under the profile card) ---------- */
+.switcher { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 4px 2px; }
+.switch {
+  display: flex; flex-direction: column; align-items: center; gap: 5px; width: 62px; padding: 6px 2px;
+  background: none; border: 0; border-radius: var(--r); cursor: pointer; color: var(--muted); transition: background .12s, color .12s;
+}
+.switch:hover { background: var(--raise); color: var(--text); }
+.switch .avatar { width: 38px; height: 38px; font-size: .95rem; box-shadow: 0 0 0 2px var(--panel), 0 0 0 2px transparent; transition: box-shadow .12s, opacity .12s; opacity: .75; }
+.switch:hover .avatar { opacity: 1; }
+.switch.active { color: var(--text); }
+.switch.active .avatar { opacity: 1; box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--text); }
+.switch-name { font-size: .72rem; font-weight: 600; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.switch.add .avatar { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--dim); }
+.switch.add:hover .avatar { color: var(--text); box-shadow: inset 0 0 0 1.5px var(--text); }
+.switch.add .avatar svg { width: 18px; height: 18px; }
+#profile-delete { margin-top: 0; }
+#profile-delete:hover { box-shadow: inset 0 0 0 1px #ff5d5d; color: #ff8a8a; }

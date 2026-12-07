@@ -18,10 +18,10 @@ public class Main {
         WorkoutService service = new WorkoutService();
         WorkoutStore store = new WorkoutStore(new File("data", "workouts.txt"));
         int loaded = service.useStore(store);   // also saves after every change from now on
-        System.out.println("Loaded " + loaded + " user(s) from " + store.getFile().getAbsolutePath() + "\n");
+        System.out.println("Loaded " + loaded + " account(s) from " + store.getFile().getAbsolutePath() + "\n");
 
-        // Console demo: a throwaway user (not stored) with the sample workout every new user gets
-        User demo = new User("demo");
+        // Console demo: a throwaway profile (not stored) with the sample workout every new browser gets
+        User demo = new User();
         service.addSampleWorkout(demo);
         printWorkout(demo.getWorkouts().get(0));
 

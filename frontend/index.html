@@ -20,6 +20,7 @@
       </div>
 
       <button class="profile-chip" id="profile-open" type="button" title="Edit profile"></button>
+      <div class="switcher" id="switcher" aria-label="Profiles on this browser"></div>
 
       <div class="library-head">
         <h2>Your workouts</h2>
@@ -94,8 +95,8 @@
       <form id="profile-form" class="hidden" autocomplete="off">
         <div class="side-head">
           <div>
-            <small>Profile</small>
-            <h2>About you</h2>
+            <small id="profile-kicker">Profile</small>
+            <h2 id="profile-title">About you</h2>
           </div>
           <button class="icon-btn" id="profile-close" type="button" title="Close" aria-label="Close">
             <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -125,9 +126,10 @@
           <label class="goal"><input type="radio" name="goal" value="MUSCLE_GAIN"><span>Muscle gain</span></label>
           <label class="goal"><input type="radio" name="goal" value="GENERAL_FITNESS"><span>General fitness</span></label>
         </fieldset>
-        <p class="hint">Calories in every workout use this weight. No login needed: your profile and
-          workouts are kept for this browser only, so another browser or device starts fresh.</p>
-        <button type="submit" class="pill">Save profile</button>
+        <p class="hint">Calories in this profile's workouts use this weight. No login needed: profiles
+          are kept for this browser only, so another browser or device starts fresh.</p>
+        <button type="submit" class="pill" id="profile-submit">Save profile</button>
+        <button type="button" class="pill ghost hidden" id="profile-delete">Delete this profile</button>
       </form>
 
     </section>

@@ -4,26 +4,34 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * One person using FitPlan. There is no login: the browser keeps the user's
- * random id in a cookie, and the server keeps one User object per id.
+ * One person training: their Profile (name, weight, goal...) and their own workouts.
+ * A browser's Account can hold several Users, so a family or friends can share
+ * one device and still keep separate workouts.
  *
  * COMPOSITION: a User HAS a Profile and HAS a list of Workouts.
  */
 public class User {
 
-    private final String id;
+    private static int nextId = 1;
+
+    private final int id;
     private Profile profile;
     private final List<Workout> workouts = new ArrayList<Workout>();
 
-    public User(String id) {
-        if (id == null || id.isEmpty()) {
-            throw new IllegalArgumentException("User needs an id");
+    public User(Profile profile) {
+        if (profile == null) {
+            throw new IllegalArgumentException("User needs a profile");
         }
-        this.id = id;
-        this.profile = new Profile(Exercise.DEFAULT_BODY_WEIGHT);
+        this.id = nextId++;
+        this.profile = profile;
     }
 
-    public String getId() { return id; }
+    // OVERLOADED constructor: nothing known yet -> default body weight only
+    public User() {
+        this(new Profile(Exercise.DEFAULT_BODY_WEIGHT));
+    }
+
+    public int getId() { return id; }
     public Profile getProfile() { return profile; }
     public List<Workout> getWorkouts() { return workouts; }
 

@@ -10,24 +10,25 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Business logic: keeps every user's profile and workouts, and creates exercises.
+ * Business logic: keeps every account (browser), its profiles and their workouts,
+ * and creates exercises.
  * The web server calls this class; this class never deals with HTTP.
  */
 public class WorkoutService {
 
     public static final int MAX_NAME_LENGTH = 60;
-    public static final int MAX_USERS = 500;
+    public static final int MAX_ACCOUNTS = 500;
 
     /**
-     * id -> User. A LinkedHashMap in ACCESS ORDER keeps the most recently used
-     * user last; removeEldestEntry() drops the least recently used one once there
-     * are more than MAX_USERS, so the server's memory and save file stay small.
+     * cookie id -> Account. A LinkedHashMap in ACCESS ORDER keeps the most recently
+     * used account last; removeEldestEntry() drops the least recently used one once
+     * there are more than MAX_ACCOUNTS, so the server's memory and save file stay small.
      * (An ANONYMOUS INNER CLASS that overrides a method of LinkedHashMap.)
      */
-    private final Map<String, User> users = new LinkedHashMap<String, User>(16, 0.75f, true) {
+    private final Map<String, Account> accounts = new LinkedHashMap<String, Account>(16, 0.75f, true) {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<String, User> eldest) {
-            return size() > MAX_USERS;
+        protected boolean removeEldestEntry(Map.Entry<String, Account> eldest) {
+            return size() > MAX_ACCOUNTS;
         }
     };
 
@@ -35,8 +36,8 @@ public class WorkoutService {
     private WorkoutStore store; // null = keep everything in memory only
 
     /**
-     * Loads saved users from the store, then saves to it after every change.
-     * @return how many users were loaded
+     * Loads saved accounts from the store, then saves to it after every change.
+     * @return how many accounts were loaded
      */
     public int useStore(WorkoutStore store) throws IOException {
         int loaded = store.loadInto(this);   // load first, so loading doesn't trigger saves
@@ -48,16 +49,16 @@ public class WorkoutService {
     private void save() {
         if (store == null) return;
         try {
-            store.save(users.values());
+            store.save(accounts.values());
         } catch (IOException e) {
             System.out.println("Could not save workouts: " + e.getMessage());
         }
     }
 
-    // ===================== users =====================
+    // ===================== accounts (one per browser) =====================
 
     /** A random id that can't be guessed: 16 random bytes as 32 hex characters. */
-    public String newUserId() {
+    public String newAccountId() {
         byte[] bytes = new byte[16];
         random.nextBytes(bytes);
         StringBuilder sb = new StringBuilder();
@@ -67,31 +68,55 @@ public class WorkoutService {
         return sb.toString();
     }
 
-    public static boolean isValidUserId(String id) {
+    public static boolean isValidAccountId(String id) {
         return id != null && id.matches("[0-9a-f]{32}");
     }
 
-    public User findUser(String id) {
-        return users.get(id);
+    public Account findAccount(String id) {
+        return accounts.get(id);
     }
 
-    /** Used by the loader: an empty user with a known id. */
-    public User addUser(String id) {
-        User u = new User(id);
-        users.put(id, u);
-        return u;
+    /** Used by the loader: an empty account with a known id. */
+    public Account addAccount(String id) {
+        Account a = new Account(id);
+        accounts.put(id, a);
+        return a;
     }
 
-    /** A brand-new visitor: gets a sample workout so the page isn't empty. */
-    public User createUser(String id) {
-        User u = addUser(id);
-        addSampleWorkout(u);
+    /** A brand-new browser: one profile with a sample workout, so the page isn't empty. */
+    public Account createAccount(String id) {
+        Account a = addAccount(id);
+        addSampleWorkout(a.getActiveUser());
+        save();
+        return a;
+    }
+
+    public Collection<Account> getAllAccounts() {
+        return accounts.values();
+    }
+
+    // ===================== profiles inside an account =====================
+
+    /** A new person on this browser: starts with no workouts and becomes the active profile. */
+    public User createProfile(Account a, Profile p) {
+        if (p.getName().isEmpty()) {
+            throw new IllegalArgumentException("Give the new profile a name");
+        }
+        User u = a.addUser(new User(p));
+        a.switchTo(u.getId());
         save();
         return u;
     }
 
-    public Collection<User> getAllUsers() {
-        return users.values();
+    public User switchProfile(Account a, int userId) {
+        User u = a.switchTo(userId);
+        save();   // remember the active profile across restarts
+        return u;
+    }
+
+    public void deleteProfile(Account a, int userId) {
+        a.removeUser(userId);
+        save();
     }
 
     /** The sample workout every new user starts with. */

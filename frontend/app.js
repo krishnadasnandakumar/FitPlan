@@ -9,7 +9,9 @@ const $ = id => document.getElementById(id);
 
 // ===== State =====
 let workouts = [];     // from GET /api/workouts
-let profile = null;    // from GET /api/profile
+let profile = null;    // the active profile, from GET /api/profile
+let profiles = [];     // every profile on this browser, from GET /api/profiles
+let profileMode = "edit"; // the profile form either edits the active profile or creates a "new" one
 let selectedId = null; // workout shown in the middle panel
 let editing = null;    // { workoutId, exerciseId } while editing an exercise
 
@@ -59,17 +61,35 @@ function profileLine(p) {
   return bits.join(" · ");
 }
 
-// ===== Left: profile chip and the workout library =====
+// Each profile gets its own avatar colour, so they are easy to tell apart
+const AVATAR = ["#ff6b35", "#3fb6a8", "#5b8def", "#c38bff", "#ff5d73", "#e8b04a"];
+const avatarColor = id => AVATAR[(id - 1) % AVATAR.length];
+const initialOf = name => (name && name.trim() ? name.trim()[0].toUpperCase() : "?");
+const activeProfile = () => profiles.find(x => x.active) || { id: 1 };
+
+// ===== Left: profile chip, profile switcher and the workout library =====
 function drawSidebar() {
   const p = profile;
-  const initial = p.name ? p.name.trim()[0].toUpperCase() : "?";
+  const initial = initialOf(p.name);
   $("profile-open").innerHTML = `
-    <span class="avatar">${esc(initial)}</span>
+    <span class="avatar" style="background:${avatarColor(activeProfile().id)}">${esc(initial)}</span>
     <span>
       <b>${p.name ? esc(p.name) : "Set up your profile"}</b>
       <span class="sub">${profileLine(p)}</span><br>
       <span class="goal-tag">${esc(p.goalLabel)}</span>
     </span>`;
+
+  // Row of every profile on this browser: click one to switch, + to add one
+  $("switcher").innerHTML = profiles.map(x => `
+    <button type="button" class="switch${x.active ? " active" : ""}" data-switch="${x.id}"
+            title="${esc(x.name || "Unnamed")} · ${x.workouts} workout${x.workouts === 1 ? "" : "s"}">
+      <span class="avatar" style="background:${avatarColor(x.id)}">${esc(initialOf(x.name))}</span>
+      <span class="switch-name">${esc(x.name || "Unnamed")}</span>
+    </button>`).join("") + (profiles.length < 10 ? `
+    <button type="button" class="switch add" id="profile-add" title="Add a profile">
+      <span class="avatar">${ICON.plus}</span>
+      <span class="switch-name">Add</span>
+    </button>` : "");
 
   $("library").innerHTML = workouts.map(w => `
     <li data-select="${w.id}" class="${w.id === selectedId ? "active" : ""}">
@@ -214,8 +234,10 @@ function markEditingRow() {
     tr.classList.toggle("is-editing", !!editing && tr.dataset.row === `${editing.workoutId}-${editing.exerciseId}`));
 }
 
+// Profile form, mode "edit": change the active profile
 function openProfile() {
   if (editing) stopEdit();
+  profileMode = "edit";
   const f = profileForm.elements, p = profile;
   f.name.value = p.name;
   f.age.value = p.age || "";
@@ -223,9 +245,40 @@ function openProfile() {
   f.height.value = p.height || "";
   f.weight.value = p.weight;
   profileForm.querySelector(`[name=goal][value=${p.goal}]`).checked = true;
+  $("profile-kicker").textContent = "Profile";
+  $("profile-title").textContent = "About you";
+  $("profile-submit").textContent = "Save profile";
+  $("profile-delete").classList.toggle("hidden", profiles.length < 2);
   drawTip();
   showPanel("profile");
   f.name.focus();
+}
+
+// Profile form, mode "new": an empty form that creates another profile
+function openNewProfile() {
+  if (editing) stopEdit();
+  profileMode = "new";
+  profileForm.reset();
+  profileForm.elements.weight.value = 70;
+  profileForm.querySelector("[name=goal][value=GENERAL_FITNESS]").checked = true;
+  $("profile-kicker").textContent = "New profile";
+  $("profile-title").textContent = "Who's training?";
+  $("profile-submit").textContent = "Create profile";
+  $("profile-delete").classList.add("hidden");
+  const tip = profileForm.querySelector(".tip");
+  if (tip) tip.remove();
+  showPanel("profile");
+  profileForm.elements.name.focus();
+}
+
+async function switchProfile(id) {
+  if (editing) stopEdit();
+  const list = await api("/api/profiles/switch", { id });
+  selectedId = null;            // show the new profile's first workout
+  closeProfile();
+  await refresh();
+  const now = list.find(x => x.active);
+  toast(`Switched to ${now && now.name ? now.name : "profile"}`);
 }
 
 function closeProfile() { showPanel("exercise"); }
@@ -245,6 +298,7 @@ async function refresh() {
   // One after the other, not in parallel: on a first visit the first request creates
   // this browser's user and its cookie, and the second one must already send that cookie.
   profile = await api("/api/profile");
+  profiles = await api("/api/profiles");
   workouts = await api("/api/workouts");
   if (!workouts.some(w => w.id === selectedId)) selectedId = workouts.length ? workouts[0].id : null;
   // the exercise being edited was deleted -> leave edit mode
@@ -305,11 +359,39 @@ $("profile-close").addEventListener("click", closeProfile);
 profileForm.addEventListener("submit", async e => {
   e.preventDefault();
   try {
-    profile = await api("/api/profile", new FormData(profileForm));
-    drawTip();
-    await refresh();
-    toast("Profile saved");
+    if (profileMode === "new") {
+      await api("/api/profiles", new FormData(profileForm));   // creates it and switches to it
+      selectedId = null;
+      closeProfile();
+      await refresh();
+      toast(`Created ${profile.name}'s profile`);
+    } else {
+      profile = await api("/api/profile", new FormData(profileForm));
+      drawTip();
+      await refresh();
+      toast("Profile saved");
+    }
   } catch (err) { toast(err.message, false); }
+});
+
+$("profile-delete").addEventListener("click", async () => {
+  const me = activeProfile();
+  if (!confirm(`Delete ${me.name || "this profile"} and all of its workouts?`)) return;
+  try {
+    await api("/api/profiles/delete", { id: me.id });
+    selectedId = null;
+    closeProfile();
+    await refresh();
+    toast("Profile deleted");
+  } catch (err) { toast(err.message, false); }
+});
+
+$("switcher").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.id === "profile-add") return openNewProfile();
+  if (b.classList.contains("active")) return openProfile();
+  switchProfile(Number(b.dataset.switch)).catch(err => toast(err.message, false));
 });
 
 // Buttons inside the workout page

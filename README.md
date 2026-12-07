@@ -40,11 +40,13 @@ and time spent, worked out for your own body weight.
   HIIT, Strength and Yoga. Every exercise can be edited or removed later.
 - **Live totals.** Each workout shows its total calories and minutes, plus a bar showing how the
   calories split across exercise types.
-- **Personal profile.** Name, age, gender, height, weight and a training goal (hypertrophy,
-  strength training, fat loss, muscle gain or general fitness). The profile shows your BMI and a
-  tip for your goal, and every calorie figure uses the profile's body weight.
-- **Separate data for each visitor, no login.** Each browser gets its own profile and workouts,
-  kept apart on the server through a cookie.
+- **Profiles.** Name, age, gender, height, weight and a training goal (hypertrophy, strength
+  training, fat loss, muscle gain or general fitness). A profile shows its BMI and a tip for its
+  goal, and every calorie figure uses that profile's body weight.
+- **Several profiles, each with its own workouts.** Up to 10 profiles per browser, so friends or
+  family can share one device. Switch with one click; the active profile is remembered.
+- **No login.** Each browser gets its own account on the server through a cookie, so different
+  browsers and devices never see each other's data.
 - **Saved between restarts.** All data is written to a plain text file after every change and
   loaded again at startup.
 - **Input validation.** Every value is checked in the Java constructors, and the browser shows a
@@ -85,7 +87,7 @@ type prints and calculates differently).
 ```
  Browser (index.html + app.js)                    Java backend
  ─────────────────────────────                    ────────────────────────────────────────────
-  form submit ── fetch POST /api/exercises ──►    ApiServer      reads the form + the user cookie
+  form submit ── fetch POST /api/exercises ──►    ApiServer      reads the form + the account cookie
                                                      │
                                                      ▼
                                                   WorkoutService  createExercise(): factory method
@@ -99,20 +101,29 @@ type prints and calculates differently).
 ```
 
 1. The user fills in the add-exercise form; `app.js` sends it with `fetch` as form data.
-2. `ApiServer` finds the user from the browser's cookie and passes the form to `WorkoutService`.
+2. `ApiServer` finds the account from the browser's cookie, takes its active profile, and passes the form to `WorkoutService`.
 3. The factory method's `switch` creates the right subclass (for example `new Yoga(...)`) and
    returns it as an `Exercise` (upcasting).
-4. The exercise is added to that user's `Workout`, and `WorkoutStore` saves the file.
+4. The exercise is added to that profile's `Workout`, and `WorkoutStore` saves the file.
 5. `app.js` asks for the workouts again. `getTotalCalories()` loops over the exercises and calls
    `caloriesBurned()` on each one, and each subclass's own version runs (runtime polymorphism).
 6. The JSON comes back and `app.js` redraws the three panels.
 
-### Users without a login
-On a browser's first request the server creates a `User` with a random 32-character id and sends
-the id back in a cookie (`fitplan_user`, `HttpOnly`, kept for a year). Every later request carries
-that cookie, and every route only works on that user's own profile and workouts. A browser that
-asks for another user's workout gets `No workout with id ...`, because `User.findWorkout()` only
-searches its own list.
+### Accounts and profiles without a login
+On a browser's first request the server creates an `Account` with a random 32-character id and
+sends the id back in a cookie (`fitplan_user`, `HttpOnly`, kept for a year). The account starts
+with one profile and a sample workout.
+
+```
+Account (one per browser, found from the cookie)
+├── User "Krish"    ── Profile + workouts      ◄ active
+└── User "Krishna"  ── Profile + workouts
+```
+
+Each profile is a `User`: its own `Profile` details and its own list of workouts. The account
+remembers which profile is active, and every workout and exercise route works on that one only.
+Asking for a workout of another profile or another browser gives `No workout with id ...`,
+because `User.findWorkout()` only searches its own list.
 
 ---
 
@@ -133,8 +144,9 @@ backend/src/com/fitplan/
 │   ├── Workout.java             a list of exercises; computes the totals
 │   ├── Profile.java             immutable: weight, height, age, gender, goal, BMI
 │   ├── Goal.java                enum of training goals, each with a label and a tip
-│   └── User.java                one visitor: a Profile and a list of Workouts
-├── service/WorkoutService.java  package com.fitplan.service: business logic, users
+│   ├── User.java                one person: a Profile and their own list of Workouts
+│   └── Account.java             one browser: its profiles (Users) and the active one
+├── service/WorkoutService.java  package com.fitplan.service: business logic, accounts, profiles
 ├── storage/WorkoutStore.java    package com.fitplan.storage: saves and loads the text file
 └── server/ApiServer.java        package com.fitplan.server: web server and REST API
 frontend/
@@ -156,14 +168,14 @@ Exercise (abstract)
 ├── Strength      implements RepBased
 └── Yoga          implements Timed
 
-User ──has a──► Profile ──has a──► Goal (enum)
-User ──has many──► Workout ──has many──► Exercise
+Account ──has many──► User ──has a──► Profile ──has a──► Goal (enum)
+                       └──has many──► Workout ──has many──► Exercise
 ```
 
 - `Cardio` and `Yoga` are **Timed** (measured in minutes).
 - `Strength` is **RepBased** (sets x reps). Its duration is *calculated* from the reps and rest time.
 - `HIIT` extends `Cardio`, so it is also Timed (the interface is inherited).
-- `User`, `Profile` and `Workout` are joined by **composition** ("has a"), not inheritance.
+- `Account`, `User`, `Profile` and `Workout` are joined by **composition** ("has a"), not inheritance.
 
 ---
 
@@ -175,7 +187,7 @@ User ──has many──► Workout ──has many──► Exercise
 | `main` method, classes | `Main.java` |
 | Data types, operators | calorie formulas in `Cardio`, `Strength`, `Yoga`; BMI in `Profile.getBmi()` |
 | Arrays | `Exercise[] sample` in `WorkoutService.addSampleWorkout()`; `Yoga.STYLES` |
-| Loops (`for`, for-each) | `Workout.getTotalCalories()`, `Workout.removeExercise()`, `User.findWorkout()` |
+| Loops (`for`, for-each) | `Workout.getTotalCalories()`, `Workout.removeExercise()`, `User.findWorkout()`, `Account.findUser()` |
 | `if/else`, `switch`, ternary `?:` | `Exercise.intensityFactor()`, `Yoga.getMet()`, `WorkoutService.createExercise()`, `Strength.getDetails()` |
 
 ### Module 2: Classes and Methods
@@ -183,15 +195,15 @@ User ──has many──► Workout ──has many──► Exercise
 |---|---|
 | Class and object | every model class; `new Cardio(...)` in `WorkoutService` |
 | Constructors | every model class |
-| Constructor overloading + `this(...)` | `Exercise(name)` calls `Exercise(name, intensity)`; `Strength(name, sets, reps)`; `Workout(name)`; `Profile(weightKg)` |
+| Constructor overloading + `this(...)` | `Exercise(name)` calls `Exercise(name, intensity)`; `Strength(name, sets, reps)`; `Workout(name)`; `Profile(weightKg)`; `User()` |
 | `this` keyword | `this.name = name` in constructors |
 | Method overloading | `Exercise.caloriesBurned()` / `caloriesBurned(double)`; `WorkoutService.createWorkout(user, name)` / `createWorkout(user, name, weight)` |
 | Encapsulation | `private` fields with getters; validation in `setIntensity()` and in the `Workout` and `Profile` constructors |
 | Immutable class | `Profile`: all fields `final`, no setters; saving a profile creates a new object |
 | Access modifiers | `public`, `private`, `protected` (`name`, `metFormula()`) |
-| `static` variables and methods | `Exercise.nextId`, `getTotalCreated()`, `DEFAULT_BODY_WEIGHT`, `WorkoutService.isValidUserId()` |
-| `final` variables | `private final int id`, constants such as `SECONDS_PER_REP`, `MAX_USERS` |
-| Passing and returning objects | `createExercise()` returns an `Exercise`; `Workout.addExercise(Exercise e)`; service methods take a `User` |
+| `static` variables and methods | `Exercise.nextId`, `User.nextId`, `getTotalCreated()`, `DEFAULT_BODY_WEIGHT`, `WorkoutService.isValidAccountId()` |
+| `final` variables | `private final int id`, constants such as `SECONDS_PER_REP`, `MAX_PROFILES`, `MAX_ACCOUNTS` |
+| Passing and returning objects | `createExercise()` returns an `Exercise`; `Workout.addExercise(Exercise e)`; service methods take an `Account` or `User` |
 
 ### Module 3: Inheritance
 | Concept | Where |
@@ -206,7 +218,7 @@ User ──has many──► Workout ──has many──► Exercise
 | Runtime polymorphism | `Workout.getTotalCalories()` calls `e.caloriesBurned()`; the subclass version runs |
 | Upcasting | `Exercise[] sample = { new Cardio(...), ... }`; the return type of `createExercise()` |
 | `Object` class / `toString()` | `Exercise.toString()` and `Profile.toString()` override `Object.toString()` |
-| Composition ("has a") | `User` has a `Profile` and a list of `Workout`s; `Workout` has a list of `Exercise`s |
+| Composition ("has a") | `Account` has a list of `User`s; `User` has a `Profile` and a list of `Workout`s; `Workout` has a list of `Exercise`s |
 
 ### Module 3: Packages and Interfaces
 | Concept | Where |
@@ -231,8 +243,8 @@ User ──has many──► Workout ──has many──► Exercise
 | Checked exceptions (`throws IOException`) | `WorkoutStore.save()`, caught in `WorkoutService.save()` |
 | Recovering from an exception | `loadInto()` skips a broken line instead of failing the whole load |
 | `enum` with fields and a constructor | `Goal`: `HYPERTROPHY("Hypertrophy", tip)`; `Goal.valueOf()` in `Goal.fromName()` |
-| Collections: `ArrayList`, `HashMap`, `LinkedHashMap` | workout lists, form data, the user map in `WorkoutService` |
-| Anonymous inner class | the `LinkedHashMap` in `WorkoutService` overrides `removeEldestEntry()` to keep at most 500 users |
+| Collections: `ArrayList`, `HashMap`, `LinkedHashMap` | profile and workout lists, form data, the account map in `WorkoutService` |
+| Anonymous inner class | the `LinkedHashMap` in `WorkoutService` overrides `removeEldestEntry()` to keep at most 500 accounts |
 | Lambdas and a functional interface | each route in `ApiServer` is a lambda for its `Action` interface |
 | Varargs | `WorkoutStore.join(Object... parts)` |
 
@@ -270,14 +282,19 @@ BMI is weight (kg) / height (m)², with the usual categories (under 18.5, 18.5-2
 
 ## REST API
 
-All routes act on the current user, identified by the `fitplan_user` cookie (created automatically).
+All routes act on the browser's account, identified by the `fitplan_user` cookie (created
+automatically). Profile, workout and exercise routes act on the account's **active** profile.
 POST bodies are standard form data (`application/x-www-form-urlencoded`); responses are JSON, and
 errors come back as `{"error": "..."}` with status 400.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/profile` | the profile, with BMI and the goal's tip |
-| POST | `/api/profile` | save the profile: `name`, `age`, `gender`, `height`, `weight`, `goal` |
+| GET | `/api/profiles` | every profile on this browser: `id`, `name`, `goalLabel`, `workouts`, `active` |
+| POST | `/api/profiles` | create a profile and switch to it: same fields as `/api/profile` (`name` required) |
+| POST | `/api/profiles/switch` | make another profile active: `id` |
+| POST | `/api/profiles/delete` | delete a profile and its workouts: `id` (not the last one) |
+| GET | `/api/profile` | the active profile, with BMI and the goal's tip |
+| POST | `/api/profile` | edit the active profile: `name`, `age`, `gender`, `height`, `weight`, `goal` |
 | GET | `/api/workouts` | all workouts, with exercises and totals |
 | POST | `/api/workouts` | create a workout: `name` (uses the profile's weight) |
 | POST | `/api/workouts/delete` | delete a workout: `id` |
@@ -296,15 +313,18 @@ Everything is saved to `backend/data/workouts.txt` after every change, one recor
 is URL-encoded so a `|` in a name cannot break the format:
 
 ```
-user|a0e13ecae817aeeb603af26a769f2442
+account|a0e13ecae817aeeb603af26a769f2442|0
 profile|Krish|19|male|178.0|70.4|HYPERTROPHY
 workout|Full+Body+Monday|70.4
 cardio|Treadmill+Run|medium|20
 strength|Bench+Press|high|4|10|50.0
+profile|Krishna|0||0.0|65.0|FAT_LOSS
+workout|Krishna+Cardio|65.0
 ```
 
-Profile and workout lines belong to the user line above them, and exercise lines to the workout
-line above them. The file is written to a temporary file first and then swapped in, so a crash in
+An `account` line holds the cookie id and the position of the active profile. Each `profile` line
+starts a new profile in that account, workout lines belong to the profile above them, and exercise
+lines to the workout above them. The file is written to a temporary file first and then swapped in, so a crash in
 the middle of a save cannot leave a half-written file. When loading, a broken line is skipped with
 a warning on the console.
 
@@ -324,9 +344,10 @@ sets, and marks its cookie `Secure` when the request came in over HTTPS.
   deploy, so the live site starts empty after each push. Locally the data stays until you delete
   `backend/data/`.
 - **Data belongs to the browser, not the person.** Without a login, another browser or device, or
-  clearing cookies, means starting fresh.
-- **At most 500 users are kept.** When a new one arrives, the least recently active user is
-  removed. This keeps the file small, but a burst of new visitors could push older users out.
+  clearing cookies, means starting fresh. Anyone using the same browser can open every profile on it.
+- **At most 500 accounts and 10 profiles per account.** When a new browser arrives, the least
+  recently active account is removed. This keeps the file small, but a burst of new visitors could
+  push older accounts out.
 
 ---
 
@@ -345,14 +366,18 @@ sets, and marks its cookie `Secure` when the request came in over HTTPS.
   each item is; that is polymorphism.
 - **Profile / Goal**: who is training. `Profile` checks every value in its constructor and works
   out the BMI; `Goal` is an enum, so a goal can only be one of five fixed values.
-- **User**: one visitor, holding a `Profile` and a list of `Workout`s. Changing the profile weight
-  updates every workout's weight, and `findWorkout()` only searches the user's own workouts.
-- **WorkoutService**: the business logic. It keeps all users in a map, creates the right exercise
-  subclass (factory method), gives new users a sample workout, and saves after every change.
-- **WorkoutStore**: turns users, workouts and exercises into lines of text and back. It uses
+- **User**: one person (one profile on screen), holding a `Profile` and a list of `Workout`s.
+  Changing the profile weight updates every workout's weight, and `findWorkout()` only searches the
+  user's own workouts.
+- **Account**: one browser. It holds up to 10 `User`s, remembers the active one, and refuses to
+  delete the last.
+- **WorkoutService**: the business logic. It keeps all accounts in a map, creates, switches and
+  deletes profiles, creates the right exercise subclass (factory method), gives a new browser a
+  sample workout, and saves after every change.
+- **WorkoutStore**: turns accounts, profiles, workouts and exercises into lines of text and back. It uses
   `instanceof` to find each exercise's real class, so it knows which fields to write.
-- **ApiServer**: the bridge between the browser and Java. It finds the user from the cookie, maps
+- **ApiServer**: the bridge between the browser and Java. It finds the account from the cookie, maps
   each URL to a service method, and converts the results to JSON.
 - **Main**: loads the saved data, prints a sample workout to the console, and starts the server.
-- **app.js**: sends form data with `fetch`, receives JSON and draws the three panels: the workout
-  library, the selected workout (cover, calorie bar, exercise list) and the forms on the right.
+- **app.js**: sends form data with `fetch`, receives JSON and draws the three panels: the profile
+  switcher and workout library, the selected workout (cover, calorie bar, exercise list) and the forms on the right.
