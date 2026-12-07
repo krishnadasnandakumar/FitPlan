@@ -50,6 +50,17 @@ public class Workout {
         throw new IllegalArgumentException("No exercise with id " + exerciseId);
     }
 
+    /** Swaps an exercise for an edited copy, keeping its place in the list. */
+    public void replaceExercise(int exerciseId, Exercise updated) {
+        for (int i = 0; i < exercises.size(); i++) {
+            if (exercises.get(i).getId() == exerciseId) {
+                exercises.set(i, updated);
+                return;
+            }
+        }
+        throw new IllegalArgumentException("No exercise with id " + exerciseId);
+    }
+
     /**
      * RUNTIME POLYMORPHISM: e.caloriesBurned(...) runs Cardio's, Strength's,
      * Yoga's or HIIT's version depending on the actual object.

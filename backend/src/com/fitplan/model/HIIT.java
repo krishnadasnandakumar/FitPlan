@@ -7,12 +7,19 @@ package com.fitplan.model;
  */
 public class HIIT extends Cardio {
 
+    public static final int MAX_ROUNDS = 50;
+
     private int rounds;
 
     public HIIT(String name, int minutes, int rounds) {
         super(name, "high", minutes);  // HIIT is always high intensity
+        if (rounds < 1 || rounds > MAX_ROUNDS) {
+            throw new IllegalArgumentException("Rounds must be between 1 and " + MAX_ROUNDS);
+        }
         this.rounds = rounds;
     }
+
+    public int getRounds() { return rounds; }
 
     @Override
     public double caloriesBurned(double bodyWeightKg) {

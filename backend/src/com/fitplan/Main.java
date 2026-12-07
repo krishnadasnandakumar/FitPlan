@@ -3,19 +3,35 @@ package com.fitplan;
 import com.fitplan.model.*;
 import com.fitplan.server.ApiServer;
 import com.fitplan.service.WorkoutService;
+import com.fitplan.storage.WorkoutStore;
 
 import java.io.File;
 
 /**
  * ENTRY POINT of the program.
- * 1. Creates a sample workout and prints it to the console (pure OOP demo).
+ * 1. Loads saved workouts from data/workouts.txt (or creates a sample workout
+ *    on the very first run) and prints them to the console (pure OOP demo).
  * 2. Starts the web server so the frontend can use it.
  */
 public class Main {
     public static void main(String[] args) throws Exception {
         WorkoutService service = new WorkoutService();
+        WorkoutStore store = new WorkoutStore(new File("data", "workouts.txt"));
+        int loaded = service.useStore(store);   // also saves after every change from now on
 
-        // Sample workout so the app isn't empty on first run
+        if (loaded > 0) {
+            System.out.println("Loaded " + loaded + " workout(s) from " + store.getFile().getAbsolutePath());
+            for (Workout w : service.getAllWorkouts()) {
+                printWorkout(w);
+            }
+        } else {
+            createSample(service);
+        }
+        startServer(service, args);
+    }
+
+    /** Sample workout so the app isn't empty on first run. */
+    private static void createSample(WorkoutService service) {
         Workout fullBody = service.createWorkout("Full Body Monday", 72);
 
         // Array of SUPERCLASS references holding SUBCLASS objects
@@ -27,15 +43,22 @@ public class Main {
                 new Yoga("Cool-down Stretch", "Hatha", 15)
         };
 
-        System.out.println("=== " + fullBody.getName() + " ===");
         for (Exercise e : sample) {
-            fullBody.addExercise(e);
-            // toString() and caloriesBurned() are overridden -> each prints differently
-            System.out.printf("%-45s %6.1f kcal%n", e, e.caloriesBurned(fullBody.getBodyWeightKg()));
+            service.addExercise(fullBody.getId(), e);
         }
-        System.out.printf("TOTAL: %.0f kcal in %d minutes%n%n",
-                fullBody.getTotalCalories(), fullBody.getTotalMinutes());
+        printWorkout(fullBody);
+    }
 
+    private static void printWorkout(Workout w) {
+        System.out.println("=== " + w.getName() + " ===");
+        for (Exercise e : w.getExercises()) {
+            // toString() and caloriesBurned() are overridden -> each prints differently
+            System.out.printf("%-45s %6.1f kcal%n", e, e.caloriesBurned(w.getBodyWeightKg()));
+        }
+        System.out.printf("TOTAL: %.0f kcal in %d minutes%n%n", w.getTotalCalories(), w.getTotalMinutes());
+    }
+
+    private static void startServer(WorkoutService service, String[] args) throws Exception {
         // Port: command-line argument > PORT environment variable (used by hosting sites) > 8080
         int port = 8080;
         if (args.length > 0) {

@@ -9,3 +9,6 @@ backend/sources.txt
 .vscode/
 .DS_Store
 Thumbs.db
+
+# saved workouts (created when the app runs)
+backend/data/

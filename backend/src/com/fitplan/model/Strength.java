@@ -10,6 +10,9 @@ public class Strength extends Exercise implements RepBased {
 
     private static final int SECONDS_PER_REP = 4;
     private static final int REST_SECONDS_PER_SET = 60;
+    public static final int MAX_SETS = 20;
+    public static final int MAX_REPS = 100;
+    public static final double MAX_WEIGHT_KG = 500;
 
     private int sets;
     private int reps;
@@ -17,8 +20,14 @@ public class Strength extends Exercise implements RepBased {
 
     public Strength(String name, String intensity, int sets, int reps, double weightLifted) {
         super(name, intensity);
-        if (sets < 1 || reps < 1) {
-            throw new IllegalArgumentException("Sets and reps must be at least 1");
+        if (sets < 1 || sets > MAX_SETS) {
+            throw new IllegalArgumentException("Sets must be between 1 and " + MAX_SETS);
+        }
+        if (reps < 1 || reps > MAX_REPS) {
+            throw new IllegalArgumentException("Reps must be between 1 and " + MAX_REPS);
+        }
+        if (weightLifted < 0 || weightLifted > MAX_WEIGHT_KG) {
+            throw new IllegalArgumentException("Weight lifted must be between 0 and " + (int) MAX_WEIGHT_KG + " kg");
         }
         this.sets = sets;
         this.reps = reps;
@@ -44,6 +53,8 @@ public class Strength extends Exercise implements RepBased {
         double volumeBonus = getTotalReps() * weightLifted * 0.002;
         return base + volumeBonus;
     }
+
+    public double getWeightLifted() { return weightLifted; }
 
     @Override
     public int getSets() { return sets; }
