@@ -30,6 +30,11 @@ javac -d out src/com/fitplan/*.java src/com/fitplan/*/*.java
 java -cp out com.fitplan.Main
 ```
 
+### Deployment
+The app is deployed on [Render](https://render.com) using the included `Dockerfile`.
+Every push to the `main` branch automatically redeploys the live site.
+The server reads the `PORT` environment variable that Render provides.
+
 ---
 
 ## Project structure (4 packages)

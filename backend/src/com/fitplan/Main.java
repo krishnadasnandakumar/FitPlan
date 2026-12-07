@@ -36,7 +36,13 @@ public class Main {
         System.out.printf("TOTAL: %.0f kcal in %d minutes%n%n",
                 fullBody.getTotalCalories(), fullBody.getTotalMinutes());
 
-        int port = args.length > 0 ? Integer.parseInt(args[0]) : 8080;
+        // Port: command-line argument > PORT environment variable (used by hosting sites) > 8080
+        int port = 8080;
+        if (args.length > 0) {
+            port = Integer.parseInt(args[0]);
+        } else if (System.getenv("PORT") != null) {
+            port = Integer.parseInt(System.getenv("PORT"));
+        }
         File frontend = new File("../frontend");          // when run from backend/
         if (!frontend.isDirectory()) frontend = new File("frontend");
         try {
