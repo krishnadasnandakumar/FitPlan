@@ -25,12 +25,13 @@ and time spent, worked out for your own body weight.
 4. [Project structure](#project-structure)
 5. [Class design](#class-design)
 6. [OOP concepts: where to find each one](#oop-concepts-where-to-find-each-one)
-7. [Calorie model](#calorie-model)
-8. [REST API](#rest-api)
-9. [Data storage](#data-storage)
-10. [Deployment](#deployment)
-11. [Known limitations](#known-limitations)
-12. [File-by-file guide](#file-by-file-guide)
+7. [Premade splits: the evidence](#premade-splits-the-evidence)
+8. [Calorie model](#calorie-model)
+9. [REST API](#rest-api)
+10. [Data storage](#data-storage)
+11. [Deployment](#deployment)
+12. [Known limitations](#known-limitations)
+13. [File-by-file guide](#file-by-file-guide)
 
 ---
 
@@ -39,8 +40,10 @@ and time spent, worked out for your own body weight.
 - **Workouts and exercises.** Create workouts and fill them with four kinds of exercise: Cardio,
   HIIT, Strength and Yoga. Every exercise can be edited or removed later, and can carry a short
   description (form cues or your own notes).
-- **Premade splits.** Push Pull Legs, Upper / Lower, Arnold Split, Fat-loss Conditioning and Full
-  Body, with starting weights and form cues for every exercise. Preview a split with its time and
+- **Premade splits.** Push Pull Legs, Upper / Lower, Arnold Split, Fat-loss Strength & Cardio and Full
+  Body, built from training research (weekly sets, frequency and rep ranges per muscle; see
+  [the evidence](#premade-splits-the-evidence)), with starting weights and form cues for every
+  exercise. Preview a split with its time and
   calories for your weight, then add all its days as workouts in one click. The split that fits
   your profile's goal is marked.
 - **Live totals.** Each workout shows its total calories and minutes, plus a bar showing how the
@@ -263,6 +266,51 @@ Account ──has many──► User ──has a──► Profile ──has a─
 | Method chaining (returning `this`) | `day("Push Day").add(...).add(...)` in `TemplateCatalog` |
 | Unmodifiable collection | `TemplateCatalog.getAll()` returns `Collections.unmodifiableList(...)` |
 | Private constructor (utility class) | `TemplateCatalog`: only static members, no objects |
+
+---
+
+## Premade splits: the evidence
+
+The splits follow what training studies and meta-analyses have found, not habit:
+
+| Finding | How the splits use it |
+|---|---|
+| Muscle growth rises with weekly sets; 10 or more hard sets per muscle a week gave the most growth [1] | Every muscle in the muscle-building splits gets 10-18 sets a week |
+| Training a muscle twice a week builds more than once a week [2] | Push Pull Legs and Arnold run twice (six days); Upper / Lower runs twice (four days) |
+| Size grows across a wide range of loads when sets end near failure, but strength gains need heavy loads [3] | 8-15 reps for size, 4-6 reps on the big lifts in the strength split |
+| Longer rest (3 min vs 1 min) gave more strength and size in trained men [4] | The strength split tells you to rest about 3 minutes on the big lifts |
+| Seated leg curls grew the hamstrings more than lying curls [5]; overhead triceps extensions grew the triceps more than pushdowns [6] | Seated leg curls and overhead extensions are the isolation picks |
+| Lifting during a diet protects muscle, but a deficit over about 500 kcal a day stops lean-mass gains [7]; 10 or more weekly sets per muscle showed little to no lean-mass loss [8] | The fat-loss split is mostly lifting, about 9 sets per big muscle, plus two cardio days, and asks for a moderate deficit |
+| Adults should do muscle-strengthening work for all major muscle groups on 2 or more days a week [9] | The Full Body split covers every major group and runs two or three times a week |
+
+**Weekly hard sets per muscle** (a set counts 1 for the muscle the exercise targets and 0.5 for a
+muscle that only assists, the counting that best fitted hypertrophy data in [10]):
+
+| Split | Chest | Back | Shoulders (front / side / rear) | Triceps | Biceps | Quads | Hamstrings | Glutes | Calves |
+|---|---|---|---|---|---|---|---|---|---|
+| Push Pull Legs, 6 days | 12 | 18 | 12 / 11 / 11 | 15 | 15 | 12 | 12 | 12 | 10 |
+| Arnold Split, 6 days | 16 | 16 | 12 / 11 / 9 | 15 | 14 | 12 | 12 | 12 | 10 |
+| Upper / Lower, 4 days | 10 | 17 | 12 / 9 / 10 | 11 | 7 | 12 | 9 | 9 | 8 |
+| Fat-loss, 3 lifting days | 9 | 9 | 9 / 7 / 2 | 10 | 7.5 | 9 | 9 | 9 | 9 |
+| Full Body, 3 days | 9 | 9 | 10.5 / 3 / 0 | 7.5 | 4.5 | 9 | 9 | 9 | 0 |
+
+The strength split puts its sets into the four big lifts, so arms and calves sit a little lower;
+the fat-loss split aims to keep muscle rather than build it; and Full Body is a beginner session
+that trains every major group through compound lifts. Starting weights are only a guide: change
+them to a weight you can lift for the given reps with one or two reps left.
+
+**Sources**
+
+1. Schoenfeld, Ogborn, Krieger (2017). Dose-response relationship between weekly resistance training volume and increases in muscle mass. *J Sports Sci* 35(11). [doi:10.1080/02640414.2016.1210197](https://doi.org/10.1080/02640414.2016.1210197)
+2. Schoenfeld, Ogborn, Krieger (2016). Effects of resistance training frequency on measures of muscle hypertrophy. *Sports Med* 46(11). [doi:10.1007/s40279-016-0543-8](https://doi.org/10.1007/s40279-016-0543-8)
+3. Schoenfeld, Grgic, Ogborn, Krieger (2017). Strength and hypertrophy adaptations between low- vs. high-load resistance training. *J Strength Cond Res* 31(12). [doi:10.1519/JSC.0000000000002200](https://doi.org/10.1519/JSC.0000000000002200)
+4. Schoenfeld et al. (2016). Longer interset rest periods enhance muscle strength and hypertrophy in resistance-trained men. *J Strength Cond Res* 30(7). [PubMed 26605807](https://pubmed.ncbi.nlm.nih.gov/26605807/)
+5. Maeo et al. (2021). Greater hamstrings muscle hypertrophy after training at long versus short muscle lengths. *Med Sci Sports Exerc* 53(4). [doi:10.1249/MSS.0000000000002523](https://doi.org/10.1249/MSS.0000000000002523)
+6. Maeo et al. (2023). Triceps brachii hypertrophy is substantially greater after elbow extension training performed in the overhead versus neutral arm position. *Eur J Sport Sci* 23(7). [doi:10.1080/17461391.2022.2100279](https://doi.org/10.1080/17461391.2022.2100279)
+7. Murphy, Koehler (2022). Energy deficiency impairs resistance training gains in lean mass but not strength. *Scand J Med Sci Sports* 32(1). [doi:10.1111/sms.14075](https://doi.org/10.1111/sms.14075)
+8. Roth, Schoenfeld, Behringer (2022). Lean mass sparing in resistance-trained athletes during caloric restriction: the role of resistance training volume. *Eur J Appl Physiol* 122(5). [doi:10.1007/s00421-022-04896-5](https://doi.org/10.1007/s00421-022-04896-5)
+9. World Health Organization (2020). Guidelines on physical activity and sedentary behaviour. [who.int](https://www.who.int/publications/i/item/9789240015128)
+10. Pelland et al. (2024). The resistance training dose-response: meta-regressions exploring the effects of weekly volume and frequency on muscle hypertrophy and strength gain. Preprint, [SportRxiv](https://sportrxiv.org/index.php/server/preprint/view/460)
 
 ---
 
