@@ -1,45 +1,185 @@
-// Small helper: GET when no body, POST form data when a body is given
+// ===== Talking to the Java backend =====
+// GET when no body is given, POST form data when one is
 const api = (url, body) =>
   fetch(url, body ? { method: "POST", body: new URLSearchParams(body) } : undefined)
     .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error); return d; });
 
-const msg = document.getElementById("msg");
-let msgTimer;
-function show(text, ok) {
-  msg.textContent = text;
-  msg.style.color = ok ? "#2b8a3e" : "#d33";
-  clearTimeout(msgTimer);
-  if (ok) msgTimer = setTimeout(() => (msg.textContent = ""), 4000); // errors stay until the next action
-}
 function esc(s) { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+const $ = id => document.getElementById(id);
 
-const exForm = document.getElementById("exercise-form");
-const workoutSelect = document.getElementById("workout-select");
-const typeSelect = document.getElementById("type");
-let workouts = [];   // last list received from the backend
-let editing = null;  // { workoutId, exerciseId } while an exercise is being edited
+// ===== State =====
+let workouts = [];     // from GET /api/workouts
+let profile = null;    // from GET /api/profile
+let selectedId = null; // workout shown in the middle panel
+let editing = null;    // { workoutId, exerciseId } while editing an exercise
 
-// Show only the form fields that match the chosen exercise type
+const TYPES = ["Cardio", "HIIT", "Strength", "Yoga"];
+const TINT = { Cardio: "#1f6f66", HIIT: "#8f2a3a", Strength: "#2b4f96", Yoga: "#6a3f9e" };
+const ICON = {
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>',
+  remove: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" style="width:15px;height:15px"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+};
+
+// ===== Toast message at the bottom =====
+let toastTimer;
+function toast(text, ok = true) {
+  const t = $("toast");
+  t.textContent = text;
+  t.classList.toggle("error", !ok);
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), ok ? 2600 : 4500);
+}
+
+// ===== Helpers for drawing =====
+const selected = () => workouts.find(w => w.id === selectedId);
+
+/** Calories per exercise type, biggest first. */
+function split(w) {
+  return TYPES.map(t => ({ t, kcal: w.exercises.filter(e => e.type === t).reduce((s, e) => s + e.calories, 0) }))
+    .filter(p => p.kcal > 0).sort((a, b) => b.kcal - a.kcal);
+}
+
+/** Cover art: one band per exercise type, its height set by that type's share of the calories. */
+function cover(w, big) {
+  const parts = split(w);
+  if (!parts.length) return `<div class="cover${big ? " big" : ""}">${ICON.plus.replace("<svg", '<svg class="empty-plus"')}</div>`;
+  const bands = parts.map(p => `<i class="${p.t}" style="flex:${p.kcal}"></i>`).join("");
+  const label = big ? `<span class="num">${w.totalCalories}<small>kcal</small></span>` : "";
+  return `<div class="cover${big ? " big" : ""}">${bands}${label}</div>`;
+}
+
+function profileLine(p) {
+  const bits = [`${p.weight} kg`];
+  if (p.height) bits.push(`${p.height} cm`);
+  if (p.age) bits.push(`${p.age} y`);
+  return bits.join(" · ");
+}
+
+// ===== Left: profile chip and the workout library =====
+function drawSidebar() {
+  const p = profile;
+  const initial = p.name ? p.name.trim()[0].toUpperCase() : "?";
+  $("profile-open").innerHTML = `
+    <span class="avatar">${esc(initial)}</span>
+    <span>
+      <b>${p.name ? esc(p.name) : "Set up your profile"}</b>
+      <span class="sub">${profileLine(p)}</span><br>
+      <span class="goal-tag">${esc(p.goalLabel)}</span>
+    </span>`;
+
+  $("library").innerHTML = workouts.map(w => `
+    <li data-select="${w.id}" class="${w.id === selectedId ? "active" : ""}">
+      ${cover(w, false)}
+      <div>
+        <div class="lib-name">${esc(w.name)}</div>
+        <div class="lib-sub">Workout · ${w.exercises.length} exercise${w.exercises.length === 1 ? "" : "s"}</div>
+      </div>
+    </li>`).join("") || `<li class="lib-sub" style="cursor:default">No workouts yet. Press + to make one.</li>`;
+}
+
+// ===== Middle: the selected workout =====
+function drawMain() {
+  const main = $("main");
+  const w = selected();
+  if (!w) {
+    main.style.removeProperty("--tint");
+    main.innerHTML = `
+      <div class="empty">
+        <h2>Make your first workout</h2>
+        <p>Give it a name, then add exercises to see calories and time add up.</p>
+        <button class="pill" data-new-workout>Create workout</button>
+      </div>`;
+    return;
+  }
+  const parts = split(w);
+  main.style.setProperty("--tint", parts.length ? TINT[parts[0].t] : "#4a3f36"); // colour of the biggest type
+  const who = profile.name ? `<b>${esc(profile.name)}</b><span class="dot">•</span>` : "";
+
+  main.innerHTML = `
+    <header class="hero">
+      ${cover(w, true)}
+      <div class="hero-text">
+        <div class="kicker">Workout</div>
+        <h1>${esc(w.name)}</h1>
+        <div class="meta">${who}${w.exercises.length} exercises, ${w.totalMinutes} min<span class="dot">•</span>${w.totalCalories} kcal at ${w.weight} kg</div>
+      </div>
+    </header>
+    <div class="body">
+      <div class="actions">
+        <button class="fab" data-focus-add title="Add exercise" aria-label="Add exercise">${ICON.plus}</button>
+        <div class="breakdown">${parts.length ? `
+          <div class="bar">${parts.map(p => `<span class="${p.t}" style="flex:${p.kcal}" title="${p.t}: ${p.kcal} kcal"></span>`).join("")}</div>
+          <div class="legend">${parts.map(p =>
+            `<span><i class="${p.t}"></i>${p.t} <b>${p.kcal}</b> kcal · ${Math.round(p.kcal * 100 / w.totalCalories)}%</span>`).join("")}</div>` : ""}
+        </div>
+        <button class="icon-btn" data-del-workout="${w.id}" title="Delete workout" aria-label="Delete workout">${ICON.trash}</button>
+      </div>
+      ${w.exercises.length ? `
+      <div class="tracks">
+        <div class="track head">
+          <span class="n h-n">#</span><span>Exercise</span><span class="h-type">Type</span>
+          <span class="num h-min" title="Minutes">${ICON.clock}</span><span class="num">kcal</span><span class="h-act"></span>
+        </div>
+        ${w.exercises.map((e, i) => `
+        <div class="track" data-row="${w.id}-${e.id}">
+          <span class="n">${i + 1}</span>
+          <div style="min-width:0">
+            <div class="t-name">${esc(e.name)}</div>
+            <div class="t-sub">${esc(e.details)}</div>
+          </div>
+          <span class="type"><i class="${e.type}"></i>${e.type}</span>
+          <span class="num mins">${e.minutes} min</span>
+          <span class="num kcal">${e.calories}</span>
+          <span class="row-actions">
+            <button class="icon-btn" data-edit-ex="${e.id}" data-workout="${w.id}" title="Edit" aria-label="Edit ${esc(e.name)}">${ICON.edit}</button>
+            <button class="icon-btn" data-del-ex="${e.id}" data-workout="${w.id}" title="Remove" aria-label="Remove ${esc(e.name)}">${ICON.remove}</button>
+          </span>
+        </div>`).join("")}
+      </div>` : `<p class="empty" style="padding:30px 0">Nothing here yet. Add your first exercise on the right.</p>`}
+    </div>`;
+  markEditingRow();
+}
+
+// ===== Right: exercise form (add / edit) and profile form =====
+const exForm = $("exercise-form");
+const profileForm = $("profile-form");
+const typeValue = () => exForm.querySelector("[name=type]:checked").value;
+
+// Show only the fields that belong to the chosen exercise type
 function updateFields() {
-  document.querySelectorAll("[data-for]").forEach(el => {
-    const hide = !el.dataset.for.split(" ").includes(typeSelect.value);
+  exForm.querySelectorAll("[data-for]").forEach(el => {
+    const hide = !el.dataset.for.split(" ").includes(typeValue());
     el.classList.toggle("hidden", hide);
     // disabled fields are not validated or sent, so hidden fields can't block the form
     el.querySelectorAll("input, select").forEach(i => i.disabled = hide);
   });
 }
-typeSelect.addEventListener("change", updateFields);
+exForm.querySelectorAll("[name=type]").forEach(r => r.addEventListener("change", updateFields));
 
-// ---------- Edit mode: the "Add an exercise" form is reused to edit one ----------
+function drawExerciseHead() {
+  const w = editing ? workouts.find(w => w.id === editing.workoutId) : selected();
+  $("exercise-kicker").textContent = editing ? "Editing exercise in" : "Add to";
+  $("exercise-title").textContent = w ? w.name : "No workout yet";
+  exForm.elements.workoutId.value = w ? w.id : "";
+  $("exercise-submit").disabled = !w;
+}
+
+function showPanel(which) {          // "exercise" or "profile"
+  exForm.classList.toggle("hidden", which !== "exercise");
+  profileForm.classList.toggle("hidden", which !== "profile");
+}
+
 function startEdit(workoutId, exerciseId) {
   const w = workouts.find(w => w.id === workoutId);
   const e = w && w.exercises.find(e => e.id === exerciseId);
   if (!e) return;
   editing = { workoutId, exerciseId };
   const f = exForm.elements;
-  workoutSelect.value = workoutId;
-  workoutSelect.disabled = true;           // an exercise stays in its own workout
-  typeSelect.value = e.type.toLowerCase();
+  exForm.querySelector(`[name=type][value=${e.type.toLowerCase()}]`).checked = true;
   updateFields();
   f.name.value = e.name;
   f.intensity.value = e.intensity;
@@ -49,139 +189,146 @@ function startEdit(workoutId, exerciseId) {
   if (e.style != null) f.style.value = e.style;
   f.exerciseId.value = exerciseId;
   f.exerciseId.disabled = false;
-  document.getElementById("exercise-title").textContent = "Edit exercise";
-  document.getElementById("exercise-submit").textContent = "Save changes";
-  document.getElementById("edit-cancel").classList.remove("hidden");
+  $("exercise-submit").textContent = "Save changes";
+  $("edit-cancel").classList.remove("hidden");
   exForm.classList.add("editing");
-  exForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  showPanel("exercise");
+  drawExerciseHead();
   f.name.focus();
   markEditingRow();
 }
 
 function stopEdit() {
   editing = null;
-  workoutSelect.disabled = false;
   exForm.elements.exerciseId.disabled = true;
   exForm.elements.name.value = "";
-  document.getElementById("exercise-title").textContent = "2. Add an exercise";
-  document.getElementById("exercise-submit").textContent = "Add exercise";
-  document.getElementById("edit-cancel").classList.add("hidden");
+  $("exercise-submit").textContent = "Add exercise";
+  $("edit-cancel").classList.add("hidden");
   exForm.classList.remove("editing");
+  drawExerciseHead();
   markEditingRow();
 }
-document.getElementById("edit-cancel").addEventListener("click", stopEdit);
-document.addEventListener("keydown", e => { if (e.key === "Escape" && editing) stopEdit(); });
 
 function markEditingRow() {
-  document.querySelectorAll("tr[data-row]").forEach(tr =>
+  document.querySelectorAll(".track[data-row]").forEach(tr =>
     tr.classList.toggle("is-editing", !!editing && tr.dataset.row === `${editing.workoutId}-${editing.exerciseId}`));
 }
 
-// ---------- Drawing ----------
-const TYPES = ["Cardio", "HIIT", "Strength", "Yoga"];
-
-// One stacked bar: how much of the workout's calories each exercise type burns
-function breakdown(w) {
-  if (!w.totalCalories) return "";
-  const parts = TYPES.map(t => ({
-    t, kcal: w.exercises.filter(e => e.type === t).reduce((s, e) => s + e.calories, 0)
-  })).filter(p => p.kcal > 0);
-  const pct = p => Math.round(p.kcal * 100 / w.totalCalories);
-  return `
-    <div class="breakdown" aria-label="Calories by exercise type">
-      <div class="bar">${parts.map(p =>
-        `<span class="${p.t}" style="width:${p.kcal * 100 / w.totalCalories}%" title="${p.t}: ${p.kcal} kcal"></span>`).join("")}
-      </div>
-      <div class="legend">${parts.map(p =>
-        `<span><i class="${p.t}"></i>${p.t} <b>${p.kcal}</b> kcal <span class="muted">(${pct(p)}%)</span></span>`).join("")}
-      </div>
-    </div>`;
+function openProfile() {
+  if (editing) stopEdit();
+  const f = profileForm.elements, p = profile;
+  f.name.value = p.name;
+  f.age.value = p.age || "";
+  f.gender.value = p.gender;
+  f.height.value = p.height || "";
+  f.weight.value = p.weight;
+  profileForm.querySelector(`[name=goal][value=${p.goal}]`).checked = true;
+  drawTip();
+  showPanel("profile");
+  f.name.focus();
 }
 
-// Load all workouts from the Java backend and draw them
-async function refresh() {
-  workouts = await api("/api/workouts");
-  const keep = workoutSelect.value;
-  workoutSelect.innerHTML = workouts.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join("");
-  if (workouts.some(w => String(w.id) === keep)) workoutSelect.value = keep;
+function closeProfile() { showPanel("exercise"); }
 
+// BMI and the training tip for the chosen goal, under the profile form
+function drawTip() {
+  let tip = profileForm.querySelector(".tip");
+  if (!tip) { tip = document.createElement("div"); tip.className = "tip"; profileForm.appendChild(tip); }
+  const p = profile;
+  tip.innerHTML = `
+    ${p.bmi != null ? `<div class="bmi"><strong>${p.bmi}</strong> BMI · ${esc(p.bmiCategory)}</div>` : ""}
+    <b>${esc(p.goalLabel)}</b>${esc(p.goalTip)}`;
+}
+
+// ===== Load everything and draw =====
+async function refresh() {
+  [workouts, profile] = await Promise.all([api("/api/workouts"), api("/api/profile")]);
+  if (!workouts.some(w => w.id === selectedId)) selectedId = workouts.length ? workouts[0].id : null;
   // the exercise being edited was deleted -> leave edit mode
   if (editing && !workouts.some(w => w.id === editing.workoutId && w.exercises.some(e => e.id === editing.exerciseId))) stopEdit();
-
-  const box = document.getElementById("workouts");
-  if (!workouts.length) { box.innerHTML = `<div class="workout empty">No workouts yet. Create one on the left.</div>`; return; }
-  box.innerHTML = workouts.map(w => `
-    <div class="workout">
-      <div class="workout-head">
-        <h2>${esc(w.name)} <span class="muted">· ${w.weight} kg</span></h2>
-        <button class="link" data-del-workout="${w.id}">Delete workout</button>
-      </div>
-      <div class="totals">
-        <div class="total cal"><span>${w.totalCalories}</span><small>Total kcal</small></div>
-        <div class="total"><span>${w.totalMinutes}</span><small>Total minutes</small></div>
-        <div class="total"><span>${w.exercises.length}</span><small>Exercises (${w.timedCount} timed)</small></div>
-      </div>
-      ${breakdown(w)}
-      ${w.exercises.length ? `
-      <div class="table-wrap"><table>
-        <tr><th>Type</th><th>Exercise</th><th class="hide-sm">Details</th><th>Min</th><th>kcal</th><th></th></tr>
-        ${w.exercises.map(e => `
-          <tr data-row="${w.id}-${e.id}">
-            <td><span class="badge ${e.type}">${e.type}</span></td>
-            <td>${esc(e.name)}<div class="show-sm muted">${esc(e.details)}</div></td>
-            <td class="hide-sm muted">${esc(e.details)}</td>
-            <td>${e.minutes}</td>
-            <td><b>${e.calories}</b></td>
-            <td class="actions">
-              <button class="link" data-edit-ex="${e.id}" data-workout="${w.id}" title="Edit">Edit</button>
-              <button class="link" data-del-ex="${e.id}" data-workout="${w.id}" title="Remove">✕</button>
-            </td>
-          </tr>`).join("")}
-      </table></div>` : `<p class="muted">No exercises yet - add some from the form.</p>`}
-    </div>`).join("");
-  markEditingRow();
+  drawSidebar();
+  drawMain();
+  drawExerciseHead();
 }
 
-document.getElementById("workout-form").addEventListener("submit", async e => {
+// ===== Events =====
+$("new-workout-toggle").addEventListener("click", () => {
+  const f = $("workout-form");
+  f.classList.toggle("hidden");
+  if (!f.classList.contains("hidden")) f.elements.name.focus();
+});
+
+$("workout-form").addEventListener("submit", async e => {
   e.preventDefault();
   try {
     const w = await api("/api/workouts", new FormData(e.target));
     e.target.reset();
+    e.target.classList.add("hidden");
+    selectedId = w.id;
     if (editing) stopEdit();
     await refresh();
-    workoutSelect.value = w.id;
-    show(`Workout "${w.name}" created.`, true);
-  } catch (err) { show(err.message, false); }
+    toast(`Created "${w.name}"`);
+  } catch (err) { toast(err.message, false); }
+});
+
+$("library").addEventListener("click", e => {
+  const li = e.target.closest("[data-select]");
+  if (!li) return;
+  selectedId = Number(li.dataset.select);
+  if (editing && editing.workoutId !== selectedId) stopEdit();
+  drawSidebar(); drawMain(); drawExerciseHead();
 });
 
 exForm.addEventListener("submit", async e => {
   e.preventDefault();
-  const data = new FormData(exForm);
   try {
     if (editing) {
-      data.set("workoutId", editing.workoutId);  // the select is disabled, so add it by hand
-      await api("/api/exercises/update", data);
+      await api("/api/exercises/update", new FormData(exForm));
       stopEdit();
-      show("Exercise updated.", true);
+      toast("Exercise updated");
     } else {
-      await api("/api/exercises", data);
+      await api("/api/exercises", new FormData(exForm));
       exForm.elements.name.value = "";
-      show("Exercise added.", true);
+      toast("Exercise added");
     }
     refresh();
-  } catch (err) { show(err.message, false); }
+  } catch (err) { toast(err.message, false); }
 });
 
-// Edit / delete buttons (workout or single exercise)
-document.getElementById("workouts").addEventListener("click", async e => {
-  const d = e.target.dataset;
+$("edit-cancel").addEventListener("click", stopEdit);
+$("profile-open").addEventListener("click", openProfile);
+$("profile-close").addEventListener("click", closeProfile);
+
+profileForm.addEventListener("submit", async e => {
+  e.preventDefault();
   try {
+    profile = await api("/api/profile", new FormData(profileForm));
+    drawTip();
+    await refresh();
+    toast("Profile saved");
+  } catch (err) { toast(err.message, false); }
+});
+
+// Buttons inside the workout page
+$("main").addEventListener("click", async e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const d = b.dataset;
+  try {
+    if ("newWorkout" in d) return $("new-workout-toggle").click();
+    if ("focusAdd" in d) { if (editing) stopEdit(); showPanel("exercise"); return exForm.elements.name.focus(); }
     if (d.editEx) return startEdit(Number(d.workout), Number(d.editEx));
     if (d.delWorkout && confirm("Delete this workout?")) await api("/api/workouts/delete", { id: d.delWorkout });
     if (d.delEx) await api("/api/exercises/delete", { workoutId: d.workout, exerciseId: d.delEx });
     refresh();
-  } catch (err) { show(err.message, false); }
+  } catch (err) { toast(err.message, false); }
+});
+
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if (editing) stopEdit();
+  else if (!profileForm.classList.contains("hidden")) closeProfile();
 });
 
 updateFields();
-refresh();
+refresh().then(() => { if (!profile.name) openProfile(); });  // first visit: ask who you are

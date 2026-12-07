@@ -21,6 +21,7 @@ public class Main {
 
         if (loaded > 0) {
             System.out.println("Loaded " + loaded + " workout(s) from " + store.getFile().getAbsolutePath());
+            System.out.println(service.getProfile() + "\n");
             for (Workout w : service.getAllWorkouts()) {
                 printWorkout(w);
             }
@@ -32,7 +33,8 @@ public class Main {
 
     /** Sample workout so the app isn't empty on first run. */
     private static void createSample(WorkoutService service) {
-        Workout fullBody = service.createWorkout("Full Body Monday", 72);
+        service.updateProfile(new Profile(72));   // only a weight until the user fills in the rest
+        Workout fullBody = service.createWorkout("Full Body Monday");
 
         // Array of SUPERCLASS references holding SUBCLASS objects
         Exercise[] sample = {

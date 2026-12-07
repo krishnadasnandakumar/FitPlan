@@ -14,6 +14,14 @@ and instantly see **total calories burned** and **total duration**, with a bar s
 calories split across exercise types. Any exercise can be edited after it is added, and every
 workout is saved to a text file, so nothing is lost when the server restarts.
 
+A **profile** holds your name, age, gender, height, weight and goal (hypertrophy, strength training,
+fat loss, muscle gain or general fitness). It shows your BMI and a training tip for the goal, and
+every workout's calories are worked out with the profile's body weight.
+
+The page has three panels: your profile and workouts on the left, the selected workout in the
+middle (its cover is drawn from how its calories split across exercise types), and the
+add / edit / profile forms on the right.
+
 - **Backend:** pure Java, using Java's built-in `com.sun.net.httpserver` (no libraries, no database:
   workouts are saved to `backend/data/workouts.txt`)
 - **Frontend:** HTML + CSS + JavaScript, talks to the Java backend through a small REST API
@@ -54,7 +62,9 @@ backend/src/com/fitplan/
 │   ├── HIIT.java                extends Cardio  (multilevel inheritance)
 │   ├── Strength.java            extends Exercise implements RepBased
 │   ├── Yoga.java                extends Exercise implements Timed
-│   └── Workout.java             holds a list of Exercises, computes totals
+│   ├── Workout.java             holds a list of Exercises, computes totals
+│   ├── Profile.java             the user: weight, height, age, gender, goal, BMI
+│   └── Goal.java                ENUM of training goals, each with a label and a tip
 ├── service/WorkoutService.java  PACKAGE com.fitplan.service - business logic
 ├── storage/WorkoutStore.java    PACKAGE com.fitplan.storage - saves/loads workouts (text file)
 └── server/ApiServer.java        PACKAGE com.fitplan.server - web server / REST API
@@ -96,10 +106,11 @@ frontend/
 |---|---|
 | Class & object | every model class; `new Cardio(...)` in `Main` |
 | Constructors | every model class |
-| Constructor overloading + `this(...)` | `Exercise(name)` calls `Exercise(name, intensity)`; `Strength(name, sets, reps)`; `Workout(name)` |
+| Constructor overloading + `this(...)` | `Exercise(name)` calls `Exercise(name, intensity)`; `Strength(name, sets, reps)`; `Workout(name)`; `Profile(weightKg)` |
 | `this` keyword | `this.name = name` in constructors |
 | Method overloading | `Exercise.caloriesBurned()` vs `caloriesBurned(double bodyWeightKg)` |
-| Encapsulation | `private` fields + getters; validation in `setIntensity()`, `Workout` constructor |
+| Encapsulation | `private` fields + getters; validation in `setIntensity()`, `Workout` and `Profile` constructors |
+| Immutable class | `Profile`: all fields `final`, no setters; saving a profile makes a new object |
 | Access modifiers | `public`, `private`, `protected` (`name`, `metFormula()`) |
 | `static` variables & methods | `Exercise.nextId`, `totalCreated`, `getTotalCreated()`, `DEFAULT_BODY_WEIGHT` |
 | `final` variables | `private final int id`, constants like `SECONDS_PER_REP` |
@@ -143,6 +154,7 @@ frontend/
 | Checked exceptions (`throws IOException`) | `WorkoutStore.save()`, caught in `WorkoutService.save()` |
 | Catching an exception and carrying on | `loadInto()` skips a broken line instead of failing the whole load |
 | Varargs (`Object... parts`) | `WorkoutStore.join()` |
+| `enum` with fields and a constructor | `Goal` (`HYPERTROPHY("Hypertrophy", tip)`), `Goal.valueOf()` in `Goal.fromName()` |
 | Static array + loop | `Yoga.STYLES`, `Yoga.isValidStyle()` |
 
 ---
@@ -162,12 +174,12 @@ Strength duration = (total reps x 4 sec + 60 sec rest per set), converted to min
 
 Input limits (checked in the constructors, shown as a message in the browser):
 minutes 1-180, HIIT rounds 1-50, sets 1-20, reps 1-100, weight lifted 0-500 kg,
-body weight 20-300 kg, names up to 60 characters, Yoga style Hatha / Vinyasa / Power.
+body weight 20-300 kg, height 100-250 cm, age 10-100, names up to 60 characters, Yoga style Hatha / Vinyasa / Power.
 
 ---
 
 ## How the full stack works (explain this flow)
-1. User fills the **"Add an exercise"** form in the browser (`index.html`).
+1. User fills the **add exercise** form in the right panel (`index.html`).
 2. `app.js` sends it to the backend: `POST /api/exercises` with form data.
 3. `ApiServer` reads the form and calls `WorkoutService.createExercise(...)`.
 4. The factory `switch` creates the right subclass (e.g. `new Yoga(...)`), stored as an `Exercise`.
@@ -180,7 +192,9 @@ body weight 20-300 kg, names up to 60 characters, Yoga style Hatha / Vinyasa / P
 | Method | URL | What it does |
 |---|---|---|
 | GET | `/api/workouts` | list all workouts with exercises and totals |
-| POST | `/api/workouts` | create workout (`name`, `weight`) |
+| POST | `/api/workouts` | create workout (`name`); it uses the profile's weight |
+| GET | `/api/profile` | the profile, with BMI and the goal's tip |
+| POST | `/api/profile` | save the profile (`name`, `age`, `gender`, `height`, `weight`, `goal`) |
 | POST | `/api/workouts/delete` | delete workout (`id`) |
 | POST | `/api/exercises` | add exercise (`workoutId`, `type`, `name`, + type-specific fields) |
 | POST | `/api/exercises/update` | edit exercise (`workoutId`, `exerciseId`, + the same fields as adding) |
@@ -196,6 +210,9 @@ body weight 20-300 kg, names up to 60 characters, Yoga style Hatha / Vinyasa / P
   They get `formatDuration()` free from the interface's default method.
 - **HIIT**: a special Cardio. Reuses Cardio's calorie formula with `super` and adds 15%.
 - **Strength**: rep-based, implements `RepBased`. It has 2 constructors: weighted and bodyweight.
+- **Profile / Goal**: who is training. `Profile` checks every value in its constructor and works
+  out the BMI; `Goal` is an enum, so the goal can only be one of the five fixed values.
+  Changing the profile weight updates the weight of every workout.
 - **Workout**: a list of exercises. The totals loop over the list without knowing which
   subclass each item is. That is polymorphism.
 - **WorkoutService**: stores workouts, creates the correct exercise subclass (factory method),
@@ -206,5 +223,6 @@ body weight 20-300 kg, names up to 60 characters, Yoga style Hatha / Vinyasa / P
   and results are converted to JSON text.
 - **Main**: loads the saved workouts (or creates a sample one on the first run), prints them
   (console demo of overriding), starts the server.
-- **app.js**: sends form data with `fetch`, receives JSON, builds the HTML table and the calorie bar.
-  The "Edit" button fills the exercise form with that exercise's values and switches it into edit mode.
+- **app.js**: sends form data with `fetch`, receives JSON, and draws the three panels: the workout
+  list, the selected workout (cover, calorie bar, exercise list) and the forms on the right.
+  The edit button fills the exercise form with that exercise's values and switches it into edit mode.

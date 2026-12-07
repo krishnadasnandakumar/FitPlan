@@ -23,9 +23,7 @@ public class Workout {
         if (name == null || name.isEmpty()) {
             throw new IllegalArgumentException("Workout needs a name");
         }
-        if (bodyWeightKg < 20 || bodyWeightKg > 300) {
-            throw new IllegalArgumentException("Body weight must be between 20 and 300 kg");
-        }
+        checkBodyWeight(bodyWeightKg);
         this.id = nextId++;
         this.name = name;
         this.bodyWeightKg = bodyWeightKg;
@@ -34,6 +32,19 @@ public class Workout {
     // OVERLOADED constructor: weight not given -> use default
     public Workout(String name) {
         this(name, Exercise.DEFAULT_BODY_WEIGHT);
+    }
+
+    /** Shared by Workout and Profile so the limit is written only once. */
+    public static void checkBodyWeight(double kg) {
+        if (kg < 20 || kg > 300) {
+            throw new IllegalArgumentException("Body weight must be between 20 and 300 kg");
+        }
+    }
+
+    /** Called when the profile weight changes, so the calories follow it. */
+    public void setBodyWeightKg(double kg) {
+        checkBodyWeight(kg);
+        this.bodyWeightKg = kg;
     }
 
     public void addExercise(Exercise e) {

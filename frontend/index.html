@@ -4,38 +4,65 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>FitPlan - Gym Workout Planner</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <h1>🏋️ FitPlan</h1>
-    <p>Build your gym workout and see total calories &amp; duration</p>
-  </header>
+  <div class="app">
 
-  <main>
-    <aside>
-      <!-- Form 1: create a workout -->
-      <form id="workout-form">
-        <h2>1. Create a workout</h2>
-        <label>Workout name <input name="name" required maxlength="60" placeholder="e.g. Leg Day"></label>
-        <label>Your body weight (kg) <input name="weight" type="number" min="20" max="300" step="0.1" value="70" required></label>
-        <button type="submit">Create workout</button>
+    <!-- ============ LEFT: profile + library of workouts ============ -->
+    <aside class="panel sidebar">
+      <div class="brand">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="12" width="4" height="8" rx="1.5"/><rect x="7" y="8" width="4" height="16" rx="1.5"/><rect x="12" y="14.5" width="8" height="3" rx="1.5"/><rect x="21" y="8" width="4" height="16" rx="1.5"/><rect x="26" y="12" width="4" height="8" rx="1.5"/></svg>
+        <span>FitPlan</span>
+      </div>
+
+      <button class="profile-chip" id="profile-open" type="button" title="Edit profile"></button>
+
+      <div class="library-head">
+        <h2>Your workouts</h2>
+        <button class="icon-btn" id="new-workout-toggle" type="button" title="Create workout" aria-label="Create workout">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+      </div>
+
+      <form id="workout-form" class="new-workout hidden" autocomplete="off">
+        <input name="name" required maxlength="60" placeholder="Name it, e.g. Leg Day">
+        <button type="submit" class="pill small">Create</button>
       </form>
 
-      <!-- Form 2: add an exercise to a workout -->
-      <form id="exercise-form">
-        <h2 id="exercise-title">2. Add an exercise</h2>
+      <ul class="library" id="library"></ul>
+    </aside>
+
+    <!-- ============ MIDDLE: the selected workout ============ -->
+    <main class="panel main" id="main"></main>
+
+    <!-- ============ RIGHT: add / edit exercise, profile ============ -->
+    <section class="panel side" id="side">
+
+      <form id="exercise-form" autocomplete="off">
+        <div class="side-head">
+          <div>
+            <small id="exercise-kicker">Add to</small>
+            <h2 id="exercise-title">Workout</h2>
+          </div>
+          <button class="icon-btn hidden" id="edit-cancel" type="button" title="Cancel edit" aria-label="Cancel edit">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+        <input type="hidden" name="workoutId">
         <input type="hidden" name="exerciseId" disabled>
-        <label>Workout <select name="workoutId" id="workout-select" required></select></label>
-        <label>Type
-          <select name="type" id="type">
-            <option value="cardio">Cardio (timed)</option>
-            <option value="hiit">HIIT (timed)</option>
-            <option value="strength">Strength (sets &amp; reps)</option>
-            <option value="yoga">Yoga (timed)</option>
-          </select>
-        </label>
-        <label>Exercise name <input name="name" required maxlength="60" placeholder="e.g. Cycling"></label>
+
+        <div class="chips" role="radiogroup" aria-label="Exercise type">
+          <label class="chip"><input type="radio" name="type" value="cardio" checked><span>Cardio</span></label>
+          <label class="chip"><input type="radio" name="type" value="hiit"><span>HIIT</span></label>
+          <label class="chip"><input type="radio" name="type" value="strength"><span>Strength</span></label>
+          <label class="chip"><input type="radio" name="type" value="yoga"><span>Yoga</span></label>
+        </div>
+
+        <label>Exercise <input name="name" required maxlength="60" placeholder="e.g. Cycling"></label>
 
         <label data-for="cardio strength">Intensity
           <select name="intensity">
@@ -50,7 +77,9 @@
           <label>Sets <input name="sets" type="number" min="1" max="20" value="3"></label>
           <label>Reps <input name="reps" type="number" min="1" max="100" value="12"></label>
         </div>
-        <label data-for="strength">Weight lifted (kg, 0 = bodyweight) <input name="weightLifted" type="number" min="0" max="500" step="0.5" value="20"></label>
+        <label data-for="strength">Weight lifted, kg <span class="hint">0 = bodyweight</span>
+          <input name="weightLifted" type="number" min="0" max="500" step="0.5" value="20">
+        </label>
         <label data-for="yoga">Style
           <select name="style">
             <option>Hatha</option>
@@ -59,17 +88,51 @@
           </select>
         </label>
 
-        <div class="row">
-          <button type="submit" id="exercise-submit">Add exercise</button>
-          <button type="button" id="edit-cancel" class="secondary hidden">Cancel</button>
-        </div>
+        <button type="submit" class="pill" id="exercise-submit">Add exercise</button>
       </form>
-      <p id="msg"></p>
-    </aside>
 
-    <section id="workouts"></section>
-  </main>
+      <form id="profile-form" class="hidden" autocomplete="off">
+        <div class="side-head">
+          <div>
+            <small>Profile</small>
+            <h2>About you</h2>
+          </div>
+          <button class="icon-btn" id="profile-close" type="button" title="Close" aria-label="Close">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+        <label>Name <input name="name" maxlength="40" placeholder="Your name"></label>
+        <div class="row">
+          <label>Age <input name="age" type="number" min="10" max="100" placeholder="-"></label>
+          <label>Gender
+            <select name="gender">
+              <option value="">-</option>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label>Height, cm <input name="height" type="number" min="100" max="250" step="0.5" placeholder="-"></label>
+          <label>Weight, kg <input name="weight" type="number" min="20" max="300" step="0.1" required></label>
+        </div>
+        <fieldset class="goals">
+          <legend>Goal</legend>
+          <label class="goal"><input type="radio" name="goal" value="HYPERTROPHY"><span>Hypertrophy</span></label>
+          <label class="goal"><input type="radio" name="goal" value="STRENGTH"><span>Strength training</span></label>
+          <label class="goal"><input type="radio" name="goal" value="FAT_LOSS"><span>Fat loss</span></label>
+          <label class="goal"><input type="radio" name="goal" value="MUSCLE_GAIN"><span>Muscle gain</span></label>
+          <label class="goal"><input type="radio" name="goal" value="GENERAL_FITNESS"><span>General fitness</span></label>
+        </fieldset>
+        <p class="hint">Calories in every workout use this weight.</p>
+        <button type="submit" class="pill">Save profile</button>
+      </form>
 
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="app.js"></script>
 </body>
 </html>

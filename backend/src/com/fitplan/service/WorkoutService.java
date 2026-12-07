@@ -17,6 +17,7 @@ public class WorkoutService {
 
     private final List<Workout> workouts = new ArrayList<Workout>();
     private WorkoutStore store; // null = keep everything in memory only
+    private Profile profile;    // null until set (then getProfile() gives a default)
 
     /**
      * Loads saved workouts from the store, then saves to it after every change.
@@ -24,6 +25,10 @@ public class WorkoutService {
      */
     public int useStore(WorkoutStore store) throws IOException {
         int loaded = store.loadInto(this);   // load first, so loading doesn't trigger saves
+        if (profile == null && !workouts.isEmpty()) {
+            // older save file without a profile: keep the weight the workouts used
+            updateProfile(new Profile(workouts.get(0).getBodyWeightKg()));
+        }
         this.store = store;
         return loaded;
     }
@@ -32,10 +37,33 @@ public class WorkoutService {
     private void save() {
         if (store == null) return;
         try {
-            store.save(workouts);
+            store.save(profile, workouts);
         } catch (IOException e) {
             System.out.println("Could not save workouts: " + e.getMessage());
         }
+    }
+
+    // ===================== profile =====================
+
+    public Profile getProfile() {
+        return profile != null ? profile : new Profile(Exercise.DEFAULT_BODY_WEIGHT);
+    }
+
+    /** Replaces the profile. Every workout now uses the new body weight for its calories. */
+    public Profile updateProfile(Profile p) {
+        this.profile = p;
+        for (Workout w : workouts) {
+            w.setBodyWeightKg(p.getWeightKg());
+        }
+        save();
+        return p;
+    }
+
+    // ===================== workouts =====================
+
+    /** OVERLOADED: no weight given -> use the profile's body weight. */
+    public Workout createWorkout(String name) {
+        return createWorkout(name, getProfile().getWeightKg());
     }
 
     public Workout createWorkout(String name, double bodyWeightKg) {

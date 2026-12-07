@@ -40,10 +40,24 @@ public class ApiServer {
         server.createContext("/api/workouts", ex -> handle(ex, () -> {
             if ("POST".equals(ex.getRequestMethod())) {
                 Map<String, String> f = readForm(ex);
-                Workout w = service.createWorkout(f.get("name"), toDouble(f.get("weight"), 70));
+                Workout w = service.createWorkout(f.get("name"));   // uses the profile's weight
                 send(ex, 201, workoutJson(w));
             } else {
                 send(ex, 200, workoutsJson(service.getAllWorkouts()));
+            }
+        }));
+
+        // GET  /api/profile -> the profile
+        // POST /api/profile -> save it (name, age, gender, height, weight, goal)
+        server.createContext("/api/profile", ex -> handle(ex, () -> {
+            if ("POST".equals(ex.getRequestMethod())) {
+                Map<String, String> f = readForm(ex);
+                Profile p = service.updateProfile(new Profile(f.get("name"), toInt(f.get("age"), 0),
+                        f.get("gender"), toDouble(f.get("height"), 0), toDouble(f.get("weight"), -1),
+                        Goal.fromName(f.get("goal"))));
+                send(ex, 200, profileJson(p));
+            } else {
+                send(ex, 200, profileJson(service.getProfile()));
             }
         }));
 
@@ -179,6 +193,19 @@ public class ApiServer {
         if (e instanceof HIIT) sb.append(",\"rounds\":").append(((HIIT) e).getRounds());
         if (e instanceof Yoga) sb.append(",\"style\":").append(q(((Yoga) e).getStyle()));
         return sb.append("}").toString();
+    }
+
+    private static String profileJson(Profile p) {
+        return "{\"name\":" + q(p.getName())
+                + ",\"age\":" + p.getAge()
+                + ",\"gender\":" + q(p.getGender())
+                + ",\"height\":" + p.getHeightCm()
+                + ",\"weight\":" + p.getWeightKg()
+                + ",\"goal\":" + q(p.getGoal().name())
+                + ",\"goalLabel\":" + q(p.getGoal().getLabel())
+                + ",\"goalTip\":" + q(p.getGoal().getTip())
+                + ",\"bmi\":" + (p.hasHeight() ? String.format(java.util.Locale.ROOT, "%.1f", p.getBmi()) : "null")
+                + ",\"bmiCategory\":" + q(p.getBmiCategory()) + "}";
     }
 
     private static String workoutJson(Workout w) {
