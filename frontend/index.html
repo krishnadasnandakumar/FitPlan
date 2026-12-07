@@ -148,6 +148,19 @@
     </section>
   </div>
 
+  <!-- first-visit nudge: slides down from the top until the profile has a name -->
+  <div class="nudge" id="nudge" role="dialog" aria-labelledby="nudge-title">
+    <span class="avatar">?</span>
+    <div class="nudge-text">
+      <b id="nudge-title">Tell us about yourself</b>
+      <span>Add your weight and goal so calories and splits fit you.</span>
+    </div>
+    <button type="button" class="pill small" id="nudge-go">Add details</button>
+    <button type="button" class="icon-btn" id="nudge-close" title="Not now" aria-label="Not now">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+
   <div class="backdrop" id="backdrop"></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="app.js"></script>

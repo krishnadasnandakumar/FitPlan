@@ -331,7 +331,7 @@ function startEdit(workoutId, exerciseId) {
   exForm.classList.add("editing");
   showPanel("exercise");
   drawExerciseHead();
-  if (!isPhone()) f.name.focus();
+  if (!isPhone()) f.name.focus({ preventScroll: true });
   markEditingRow();
 }
 
@@ -370,7 +370,7 @@ function openProfile() {
   $("profile-delete").classList.toggle("hidden", profiles.length < 2);
   drawTip();
   showPanel("profile");
-  if (!isPhone()) f.name.focus();
+  if (!isPhone()) f.name.focus({ preventScroll: true });
 }
 
 // Profile form, mode "new": an empty form that creates another profile
@@ -387,7 +387,7 @@ function openNewProfile() {
   const tip = profileForm.querySelector(".tip");
   if (tip) tip.remove();
   showPanel("profile");
-  if (!isPhone()) profileForm.elements.name.focus();
+  if (!isPhone()) profileForm.elements.name.focus({ preventScroll: true });
 }
 
 async function switchProfile(id) {
@@ -426,6 +426,7 @@ async function refresh() {
   drawSidebar();
   drawMain();
   drawExerciseHead();
+  if (profile.name) $("nudge").classList.remove("show");
 }
 
 // ===== Events =====
@@ -557,7 +558,7 @@ $("main").addEventListener("click", async e => {
     if ("focusAdd" in d) {
       if (editing) stopEdit();
       showPanel("exercise");
-      if (!isPhone()) exForm.elements.name.focus();
+      if (!isPhone()) exForm.elements.name.focus({ preventScroll: true });
       return;
     }
     if (d.editEx) return startEdit(Number(d.workout), Number(d.editEx));
@@ -589,4 +590,21 @@ document.addEventListener("keydown", e => {
 });
 
 updateFields();
-refresh().then(() => { if (!profile.name) openProfile(); });  // first visit: ask who you are
+// ===== First visit: a small card at the top asks for profile details =====
+const NUDGE_KEY = "fitplan_nudge_later";   // "Not now" hides it until the browser is reopened
+function updateNudge() {
+  const show = !profile.name && !sessionStorage.getItem(NUDGE_KEY);
+  $("nudge").classList.toggle("show", show);
+}
+$("nudge-go").addEventListener("click", () => {
+  $("nudge").classList.remove("show");
+  openProfile();
+  // on a tablet the form sits below the workout: bring it into view
+  if (!isPhone() && innerWidth <= 1180) $("side").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+$("nudge-close").addEventListener("click", () => {
+  sessionStorage.setItem(NUDGE_KEY, "1");
+  $("nudge").classList.remove("show");
+});
+
+refresh().then(() => setTimeout(updateNudge, 500));
